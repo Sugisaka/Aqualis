@@ -9,7 +9,7 @@ let outputdir =
         "compile-policy-" + System.Guid.NewGuid().ToString("N"))
 //#############################################################################
 
-#r "nuget: Aqualis, 188.1.1"
+#r "nuget: Aqualis, 188.1.3"
 
 open System
 open System.IO
