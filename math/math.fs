@@ -8,104 +8,44 @@ namespace Aqualis
 
     /// Mathematical function generation for an Aqualis context.
     type ContextMath internal (context:Aqualis) =
-        ///<summary>整数次第2種球ハンケル関数を計算</summary>
-        ///<param name="hn">球ハンケル関数の値</param>
-        ///<param name="n">ハンケル関数の次数</param>
-        ///<param name="x">ハンケル関数の引数</param>
-        member _.hn (hn:complex0) (n:int0,x:double0) =
-            // hn(x) = j * (-1)^n * x^n * [x^(-1) * (d/dx)]^n * [e^(-jx) * (x^(-1))]
-            //c1(m): e^(-jx)(x^(-m))の係数
-            context.ch.z1 (2*n+1) <| fun c1 ->
-            context.ch.z1 (2*n+1) <| fun c2 ->
-                c1.clear()
-                c2.clear()
-                //初期値：微分前なのでe^(-jx)(x^(-1))の項のみ
-                c1[1-1] <== 1.0
-                //(d/dx)[e^(-jx)(x^(-m))] = (-j)e^(-jx)(x^(-m)) + (-m)e^(-jx)(x^(-(m+1)))
+        // Coefficient k multiplies exp(-ix) * x^(-k-1). All public Hankel
+        // variants use this same recurrence and zero-based coefficient layout.
+        let withHankelEvaluator (n:int0) code =
+            context.ch.z1 (2*n+1) <| fun coefficients ->
+            context.ch.z1 (2*n+1) <| fun derivative ->
+                coefficients.clear()
+                derivative.clear()
+                coefficients[0] <== 1.0
                 context.iter.num n <| fun _ ->
-                    //(d/dx)
-                    context.iter.num (2*n) <| fun m ->
-                        c2[m  ] <== c2[m  ] - asm.uj*c1[m] //e^(-jx)を微分、x^(-m)はそのまま
-                        c2[m+1] <== c2[m+1] - (m+1)*c1[m]      //e^(-jx)はそのままでx^(-m)を微分
-                    //x^(-1)
-                    context.iter.num (2*n) <| fun m ->
-                        c2[2*n-m] <== c2[2*n-m-1]
-                    c2[1-1] <== 0
-                    //c1 ← c2
-                    c1 <== c2
-                    c2.clear()
-                //c(m): e^(-jx)(x^(n-m))の係数
-                hn.clear()
-                context.iter.range (_0, 2*n) <| fun m ->
-                    hn <== hn + asm.pow(x,n-m-1)*c1[m+1-1]
-                hn <== asm.uj*asm.pow(-1,n)*asm.exp(-asm.uj*x)*hn
+                    context.iter.num (2*n) <| fun k ->
+                        derivative[k] <== derivative[k] - asm.uj*coefficients[k]
+                        derivative[k+1] <== derivative[k+1] - (k+1)*coefficients[k]
+                    // Multiply by x^(-1), shifting from the last valid index.
+                    context.iter.num (2*n) <| fun k ->
+                        derivative[2*n-k] <== derivative[2*n-k-1]
+                    derivative[0] <== 0
+                    coefficients <== derivative
+                    derivative.clear()
+                let evaluate (result:complex0, argument:double0) =
+                    result.clear()
+                    context.iter.range (0, 2*n) <| fun k ->
+                        result <== result + asm.pow(argument,n-k-1)*coefficients[k]
+                    result <== asm.uj*asm.pow(-1,n)*asm.exp(-asm.uj*argument)*result
+                code evaluate
 
-        ///<summary>整数次第2種球ハンケル関数を計算</summary>
-        ///<param name="hn">hn(i) = 引数x(i)における球ハンケル関数の値</param>
-        ///<param name="N">引数の数(i=1,2,…N)</param>
-        ///<param name="n">ハンケル関数の次数</param>
-        ///<param name="x">x(i):ハンケル関数の引数</param>
-        member _.hnarray (hn:int0->complex0) (N:int0) (n:int0,x:int0->double0) =
-            // hn(x) = j * (-1)^n * x^n * [x^(-1) * (d/dx)]^n * [e^(-jx) * (x^(-1))]
-            //c1(m): e^(-jx)(x^(-m))の係数
-            context.ch.z1 (2*n+1) <| fun c1 ->
-            context.ch.z1 (2*n+1) <| fun c2 ->
-                c1.clear()
-                c2.clear()
-                //初期値：微分前なのでe^(-jx)(x^(-1))の項のみ
-                c1[1-1] <== 1.0
-                //(d/dx)[e^(-jx)(x^(-m))] = (-j)e^(-jx)(x^(-m)) + (-m)e^(-jx)(x^(-(m+1)))
-                context.iter.num n <| fun _ ->
-                    //(d/dx)
-                    context.iter.num (2*n) <| fun m ->
-                        c2[m  ] <== c2[m  ] - asm.uj*c1[m] //e^(-jx)を微分、x^(-m)はそのまま
-                        c2[m+1] <== c2[m+1] - m*c1[m]      //e^(-jx)はそのままでx^(-m)を微分
-                    //x^(-1)
-                    context.iter.num (2*n) <| fun m ->
-                        c2[2*n-m] <== c2[2*n-m-1]
-                    c2[1-1] <== 0
-                    //c1 ← c2
-                    c1 <== c2
-                    c2.clear()
-                //c(m): e^(-jx)(x^(n-m))の係数
-                context.iter.num N <| fun i ->
-                    hn(i+1).clear()
-                    context.iter.range (_0, 2*n) <| fun m ->
-                        hn(i+1) <== hn(i+1) + asm.pow(x(i+1),n-m-1)*c1[m+1]
-                    hn(i+1) <== asm.uj*asm.pow(-1,n)*asm.exp(-asm.uj*x(i+1))*hn(i+1)
+        /// Generates the spherical Hankel function of the second kind.
+        member _.hn (result:complex0) (n:int0,x:double0) =
+            withHankelEvaluator n <| fun evaluate -> evaluate(result,x)
 
-        ///<summary>整数次第2種球ハンケル関数を計算</summary>
-        ///<param name="n">ハンケル関数の次数</param>
-        ///<param name="code">code(f)：f(hn,x)でhn(x)を計算</param>
+        /// Generates N spherical Hankel values. Both callbacks receive indices
+        /// from 1 through N, preserving the existing callback convention.
+        member _.hnarray (result:int0->complex0) (N:int0) (n:int0,x:int0->double0) =
+            withHankelEvaluator n <| fun evaluate ->
+                context.iter.num N <| fun i -> evaluate(result(i+1),x(i+1))
+
+        /// Precomputes coefficients and passes an evaluator to the callback.
         member _.hnfunc (n:int0) code =
-            // hn(x) = j * (-1)^n * x^n * [x^(-1) * (d/dx)]^n * [e^(-jx) * (x^(-1))]
-            //c1(m): e^(-jx)(x^(-m))の係数
-            context.ch.z1 (2*n+1) <| fun c1 ->
-            context.ch.z1 (2*n+1) <| fun c2 ->
-                c1.clear()
-                c2.clear()
-                //初期値：微分前なのでe^(-jx)(x^(-1))の項のみ
-                c1[1-1] <== 1.0
-                //(d/dx)[e^(-jx)(x^(-m))] = (-j)e^(-jx)(x^(-m)) + (-m)e^(-jx)(x^(-(m+1)))
-                context.iter.num n <| fun _ ->
-                    //(d/dx)
-                    context.iter.num (2*n) <| fun m ->
-                        c2[m  ] <== c2[m  ] - asm.uj*c1[m] //e^(-jx)を微分、x^(-m)はそのまま
-                        c2[m+1] <== c2[m+1] - (m+1)*c1[m]      //e^(-jx)はそのままでx^(-m)を微分
-                    //x^(-1)
-                    context.iter.num (2*n) <| fun m ->
-                        c2[2*n-m] <== c2[2*n-m-1]
-                    c2[1-1] <== 0
-                    //c1 ← c2
-                    c1 <== c2
-                    c2.clear()
-                //c(m): e^(-jx)(x^(n-m))の係数
-                let f (hn:complex0,x:double0) =
-                    hn.clear()
-                    context.iter.range (_0, 2*n) <| fun m ->
-                        hn <== hn + asm.pow(x,n-m-1)*c1[m+1-1]
-                    hn <== asm.uj*asm.pow(-1,n)*asm.exp(-asm.uj*x)*hn
-                code f
+            withHankelEvaluator n code
 
         //Legendre多項式 P_l
         /// Generates the Legendre polynomial of degree l at x into the output variable.

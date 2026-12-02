@@ -17,9 +17,9 @@ def hankel(order, x):
 
 
 def expected_values(case):
-    if case == 'hankel-scalar':
+    if case in ('hankel-scalar', 'hankel-array'):
         for order in range(6):
-            for _ in range(2):  # hn and hnfunc
+            for _ in range(2 if case == 'hankel-scalar' else 1):
                 for x in (0.5, 1.0, 2.5, -1.25):
                     value = hankel(order, x)
                     yield value.real
@@ -31,7 +31,7 @@ def expected_values(case):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output_root', type=Path)
-    parser.add_argument('case', choices=['hankel-scalar'])
+    parser.add_argument('case', choices=['hankel-scalar', 'hankel-array'])
     args = parser.parse_args()
     for language, command in (
         ('c', ['bash', 'proc_smoke_C.sh']),

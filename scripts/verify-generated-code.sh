@@ -1448,5 +1448,6 @@ bash "$(dirname "$0")/verify-review-regressions.sh" "$output_root" exit-scopes
 bash "$(dirname "$0")/verify-review-regressions.sh" "$output_root" spline-function
 
 python3 "$(dirname "$0")/verify-special-functions.py" "$output_root" hankel-scalar
+python3 "$(dirname "$0")/verify-special-functions.py" "$output_root" hankel-array
 
 printf '%s\n' 'All generated-code runtime checks passed.'
