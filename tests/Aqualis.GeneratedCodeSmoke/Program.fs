@@ -3147,12 +3147,41 @@ module Program =
                             spline.p result (D 0.5)
                             child.print.t result.re
 
+    let private generateHankelScalar outputRoot (directoryName, language) =
+        let directory = Path.Combine(outputRoot, "special-hankel-scalar-" + directoryName)
+        Directory.CreateDirectory(directory) |> ignore
+        Compile [language] directory "smoke" "1.0" <| fun c ->
+            if language = C99 then c.Setting.DebugMode ON
+            let order = c.var.i0 "order"
+            let argument = c.var.d0 "argument"
+            let result = c.var.z0 "result"
+            let printResult () =
+                c.print.t result.re
+                c.print.t result.im
+            c.iter.range(0, 5) <| fun n ->
+                order <== n
+                for x in [0.5; 1.0; 2.5; -1.25] do
+                    argument <== x
+                    c.math.hn result (order, argument)
+                    printResult()
+                c.math.hnfunc order <| fun evaluate ->
+                    for x in [0.5; 1.0; 2.5; -1.25] do
+                        argument <== x
+                        evaluate(result, argument)
+                        printResult()
+
     [<EntryPoint>]
     let main arguments =
         match arguments with
+        |[| outputRoot; "special-functions" |] ->
+            let outputRoot = Path.GetFullPath(outputRoot)
+            Directory.CreateDirectory(outputRoot) |> ignore
+            ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateHankelScalar outputRoot)
+            0
         |[| outputRoot |] ->
             let outputRoot = Path.GetFullPath(outputRoot)
             Directory.CreateDirectory(outputRoot) |> ignore
+            ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateHankelScalar outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateLetDerivatives outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateScaledTikhonov outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateLinearAliasing outputRoot)

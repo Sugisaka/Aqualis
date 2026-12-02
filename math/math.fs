@@ -29,7 +29,7 @@ namespace Aqualis
                         c2[m+1] <== c2[m+1] - (m+1)*c1[m]      //e^(-jx)はそのままでx^(-m)を微分
                     //x^(-1)
                     context.iter.num (2*n) <| fun m ->
-                        c2[2*n+1-m+1] <== c2[2*n+1-m]
+                        c2[2*n-m] <== c2[2*n-m-1]
                     c2[1-1] <== 0
                     //c1 ← c2
                     c1 <== c2
@@ -62,7 +62,7 @@ namespace Aqualis
                         c2[m+1] <== c2[m+1] - m*c1[m]      //e^(-jx)はそのままでx^(-m)を微分
                     //x^(-1)
                     context.iter.num (2*n) <| fun m ->
-                        c2[2*n+1-m+1] <== c2[2*n+1-m]
+                        c2[2*n-m] <== c2[2*n-m-1]
                     c2[1-1] <== 0
                     //c1 ← c2
                     c1 <== c2
@@ -94,7 +94,7 @@ namespace Aqualis
                         c2[m+1] <== c2[m+1] - (m+1)*c1[m]      //e^(-jx)はそのままでx^(-m)を微分
                     //x^(-1)
                     context.iter.num (2*n) <| fun m ->
-                        c2[2*n+1-m+1] <== c2[2*n+1-m]
+                        c2[2*n-m] <== c2[2*n-m-1]
                     c2[1-1] <== 0
                     //c1 ← c2
                     c1 <== c2
