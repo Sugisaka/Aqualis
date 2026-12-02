@@ -49,7 +49,7 @@ let version = "1.0.0"
  
 let outputdir = @"C:\home\work"
 
-#r "nuget: Aqualis, 188.1.1"
+#r "nuget: Aqualis, 188.1.2"
  
 open Aqualis
  
@@ -979,7 +979,7 @@ let version = "1.0.0"
  
 let outputdir = @"C:\home\work"
 
-#r "nuget: Aqualis, 188.1.1"
+#r "nuget: Aqualis, 188.1.2"
  
 open Aqualis
  

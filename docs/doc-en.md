@@ -29,7 +29,7 @@
 [Back to top](#aqualis)
 
 - Install the .NET 10 SDK. Running F# scripts requires the F# compiler and F# Interactive (`dotnet fsi`) included with the SDK. If you use Visual Studio or Build Tools for Visual Studio, also select **F# desktop language support**.
-- Ensure NuGet.org is accessible so the Aqualis package can be restored on first use. The examples below use `#r "nuget: Aqualis, 188.1.1"`.
+- Ensure NuGet.org is accessible so the Aqualis package can be restored on first use. The examples below use `#r "nuget: Aqualis, 188.1.2"`.
 - To compile or run generated source code, install the compiler or runtime and any libraries required by the selected target language.
 
 ## Running a Source File
@@ -53,7 +53,7 @@ let version = "1.0.0"
  
 let outputdir = @"C:\home\work"
 
-#r "nuget: Aqualis, 188.1.1"
+#r "nuget: Aqualis, 188.1.2"
  
 open Aqualis
  
@@ -999,7 +999,7 @@ let version = "1.0.0"
  
 let outputdir = @"C:\home\work"
 
-#r "nuget: Aqualis, 188.1.1"
+#r "nuget: Aqualis, 188.1.2"
  
 open Aqualis
  
