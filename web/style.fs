@@ -58,6 +58,7 @@ type AnimationSetting = {
 module private CharacterOutputFile =
     /// Writes content to a staged character-script file.
     let private stage (targetPath:string) (write:string -> unit) =
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath targetPath)) |> ignore
         let output = AtomicOutputFile.create targetPath
         try
             write output.StagingPath

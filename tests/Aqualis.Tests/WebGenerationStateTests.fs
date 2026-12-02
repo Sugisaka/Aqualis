@@ -112,6 +112,25 @@ module WebGenerationStateTests =
             File.ReadAllLines(Path.Combine(output.Path, name + "_1.txt")))
 
     [<Fact>]
+    let ``Character save creates missing directories for JSON and narration scripts`` () =
+        use output = new TemporaryDirectory()
+        use context = new HtmlGenerationContext(output.Path, "character-create-directory-test")
+        let directory = Path.Combine(output.Path, "nested", "scripts")
+        let character = FailingScriptCharacter(context, directory, "speaker")
+        let audio, _, _ = character.script("字幕", "読み上げ")
+
+        Assert.False(Directory.Exists directory)
+        character.saveScriptData()
+
+        let saved =
+            File.ReadAllText(Path.Combine(directory, "speaker.json"))
+            |> JsonSerializer.Deserialize<Audio list>
+        Assert.Equal<Audio list>([audio], saved)
+        Assert.Equal<string array>(
+            [|"読み上げ"|],
+            File.ReadAllLines(Path.Combine(directory, "missing", "speaker_0.txt")))
+
+    [<Fact>]
     let ``Character save preserves existing JSON when staging another output fails`` () =
         use output = new TemporaryDirectory()
         use context = new HtmlGenerationContext(output.Path, "character-atomic-save-test")
@@ -127,8 +146,9 @@ module WebGenerationStateTests =
 
         let character = FailingScriptCharacter(context, output.Path, name)
         character.script("新規字幕", "新規読み上げ") |> ignore
+        File.WriteAllText(Path.Combine(output.Path, "missing"), "blocks directory creation")
 
-        Assert.Throws<DirectoryNotFoundException>(fun () -> character.saveScriptData())
+        Assert.ThrowsAny<IOException>(fun () -> character.saveScriptData())
         |> ignore
         Assert.Equal(originalJson, File.ReadAllText(jsonPath))
         Assert.Empty(Directory.GetFiles(output.Path, ".speaker.json.aqualis-*.tmp"))

@@ -61,6 +61,7 @@ let ff t = 0.2+0.2*t+0.01*cos(2.0*System.Math.PI*t/0.6)+0.1*cos(2.0*System.Math.
 let gg t = if abs(t) < 0.4 then 1.0 else 0.0
 
 fixedPage outputdir projectname projectname 1920 1080 None <| fun ctx ->
+    ctx.HtmlAssets.UseMathJax(Url.https "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js")
     let tale = Tale(ctx,scriptDir, "tale")
     let dang = Dango(ctx,scriptDir, "dango")
     let armi = Armillaris(ctx,scriptDir, "armi")
