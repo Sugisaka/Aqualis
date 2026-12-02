@@ -75,6 +75,11 @@ module dochtml =
             context.slideAnimation.jsPlayVideo()
             context.slideAnimation.jsStopVideo()
             context.slideAnimation.jsNextPrevKeys()
+            context.switchJSMain <| fun ctx ->
+                ctx.writein "document.addEventListener(\"DOMContentLoaded\", () => {"
+                ctx.writein "    const start = autoAnimationMap['page'+pagecount];"
+                ctx.writein "    if (typeof start === \"function\") start();"
+                ctx.writein "}, { once: true });"
         // head、body要素書き込みストリームを閉じてhead、body要素のコード取得
         let codeDraw = context.switchJSMain <| fun ctx ->
             ctx.allCodes

@@ -7,7 +7,8 @@ let version = "1.0.0"
 let outputdir = @"C:\home\work"
 //#############################################################################
 
-#r "nuget: Aqualis, 188.1.1"
+// Build the local library first: dotnet build Aqualis.fsproj
+#r "../bin/Debug/net10.0/Aqualis.dll"
 
 open System
 open System.IO
@@ -67,6 +68,48 @@ fixedPage outputdir projectname projectname 1920 1080 None <| fun ctx ->
     let armi = Armillaris(ctx,scriptDir, "armi")
     let f(x:double0) = double0(Var(Dt,"f("+x.code+")",NaN))
     let t = double0(Var(Dt,"t",NaN))
+
+    ctx.page
+        [tale.AAA;
+         dang.D00;]
+        <| tale.script ("テールのセリフ："++asm.sin(t))
+        <| fun p ->
+            ctx.html.text textA (p+position(1860,10)) "10"
+            ctx.html.contents Style[] (p+position(50,50)) "アニメーション制御の実装3"
+            ctx.html.subtitle1 Style[] (p+position(80,150)) "アニメーション3"
+            ctx.BodyContext.ch.D "x" <| fun x ->
+                ctx.BodyContext.ch.D "y" <| fun y ->
+                    ctx.html.text textAM (position(80,400)) <| double0.html [y === x + 1]
+                    ctx.html.text textAG (position(80,500)) <| double0.html 
+                        [y  =|= x + 1
+                         NL =|= (x + 2)
+                         NL =|= (x + 3)]
+            ctx.html.text textB (p+position(100,320)) "ページの表示直後にアニメーションが始まる"
+            ctx.animationAuto {sX=700; sY=780; mX=1140; mY=250; backgroundColor="#bbeeff"} p <| fun (f,p) ->
+                /// 中心座標
+                let cx,cy = 350.0, 390.0
+                /// 円弧の半径
+                let R = 198.0
+                f.circle Style[stroke.width 3.0; stroke.color "#ff8800"; fill.color "none";] (position(cx,cy)) R
+                let line1 = f.animationLine Style[stroke.width 3.0; stroke.color "#ff0000"; fill.color "none";]
+                let line2 = f.animationLine Style[stroke.width 3.0; stroke.color "#0000ff"; fill.color "none";]
+                // 円軌道上を移動
+                f.loop {FrameTime=60; FrameNumber=300} <| fun s ->
+                    line1.P {
+                        Start = {
+                            X = fun t -> cx + R*asm.cos(2*asm.pi*t/s.FrameNumber)
+                            Y = fun t -> cy + R*asm.sin(2*asm.pi*t/s.FrameNumber)}
+                        End = {
+                            X = fun t -> cx + R*asm.cos(2*asm.pi*t/s.FrameNumber+asm.pi)
+                            Y = fun t -> cy + R*asm.sin(2*asm.pi*t/s.FrameNumber+asm.pi)}}
+                    line2.P {
+                        Start = {
+                            X = fun t -> cx + R*asm.cos(2*asm.pi*t/s.FrameNumber+asm.pi/2)
+                            Y = fun t -> cy + R*asm.sin(2*asm.pi*t/s.FrameNumber+asm.pi/2)}
+                        End = {
+                            X = fun t -> cx + R*asm.cos(2*asm.pi*t/s.FrameNumber+asm.pi/2+asm.pi)
+                            Y = fun t -> cy + R*asm.sin(2*asm.pi*t/s.FrameNumber+asm.pi/2+asm.pi)}}
+                            
     ctx.page
         [tale.AAA;
          dang.D00;]
@@ -203,6 +246,6 @@ fixedPage outputdir projectname projectname 1920 1080 None <| fun ctx ->
                             X = fun t -> cx + R*asm.cos(2*asm.pi*t/s.FrameNumber+asm.pi/2+asm.pi)
                             Y = fun t -> cy + R*asm.sin(2*asm.pi*t/s.FrameNumber+asm.pi/2+asm.pi)}}
 
-    tale.saveScriptData()
-    dang.saveScriptData()
-    armi.saveScriptData()
+    // tale.saveScriptData()
+    // dang.saveScriptData()
+    // armi.saveScriptData()

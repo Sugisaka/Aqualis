@@ -783,6 +783,37 @@ module WebGenerationStateTests =
         Assert.Equal("new image", File.ReadAllText(Path.Combine(contentsDirectory, "shared-4.png")))
 
     [<Fact>]
+    let ``fixed presentation starts its first auto animation after the DOM is ready`` () =
+        use output = new TemporaryDirectory()
+        let projectName = "initial-auto-animation"
+
+        fixedPage output.Path projectName "Animation" 640 480 None <| fun context ->
+            for _ in 1..2 do
+                context.page []
+                    ({ Subtitle = ""; Script = ""; AudioFileNumber = None; AudioSourceNumber = None }, None, "#000000")
+                    <| fun p ->
+                        context.animationAuto
+                            { sX = 100; sY = 100; mX = 0; mY = 0; backgroundColor = "#ffffff" }
+                            p
+                            <| fun (figure, _) ->
+                                let line = figure.animationLine Style.blank
+                                figure.loop { FrameTime = 60; FrameNumber = 10 } <| fun _ ->
+                                    line.P {
+                                        Start = { X = (fun t -> t); Y = fun _ -> D 0 }
+                                        End = { X = (fun t -> t); Y = fun _ -> D 10 } }
+
+        let generated = File.ReadAllText(Path.Combine(output.Path, projectName + ".html"))
+        Assert.Contains("let pagecount = 1;", generated)
+        Assert.Contains(
+            "document.addEventListener(\"DOMContentLoaded\", () => {\n    const start = autoAnimationMap['page'+pagecount];\n    if (typeof start === \"function\") start();\n}, { once: true });",
+            generated.Replace("\r\n", "\n"))
+        let autoAnimation = File.ReadAllText(Path.Combine(output.Path, "contents_" + projectName, "autoAnimation.js"))
+        Assert.Contains("page1: () => {", autoAnimation)
+        Assert.Contains("animationStartMap['start0']();", autoAnimation)
+        Assert.Contains("page2: () => {", autoAnimation)
+        Assert.Contains("animationStartMap['start1']();", autoAnimation)
+
+    [<Fact>]
     let ``audio file names are emitted as safe JavaScript strings`` () =
         use output = new TemporaryDirectory()
         let projectName = "audio-escaping"
