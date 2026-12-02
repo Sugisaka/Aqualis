@@ -29,6 +29,21 @@ def main():
         return subprocess.run(arguments, cwd=cwd, text=True, capture_output=True,
                               timeout=60)
 
+    # Distribution packages may provide fileinfo (or other required modules) as
+    # shared extensions. Keep php.ini disabled, loading only modules we need.
+    required_extensions = {'json', 'pcre', 'session', 'filter', 'fileinfo'}
+    modules = run(command + ['-m'])
+    if modules.returncode != 0 or modules.stderr:
+        raise RuntimeError('Failed to inspect PHP modules: ' + modules.stderr)
+    loaded_extensions = set(modules.stdout.lower().splitlines())
+    for extension in sorted(required_extensions - loaded_extensions):
+        command += ['-d', 'extension=' + extension]
+    modules = run(command + ['-m'])
+    missing = required_extensions - set(modules.stdout.lower().splitlines())
+    if modules.returncode != 0 or modules.stderr or missing:
+        raise RuntimeError('Required PHP extensions unavailable: ' + ', '.join(sorted(missing))
+                           + '\n' + modules.stderr)
+
     expected = {
         'php': '42', 'precedence-php': '5 5 0 1 4 0 5',
         'integer-quotient-php': '1 1 2 2 0.5',

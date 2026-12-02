@@ -1,5 +1,11 @@
 # Aqualis automated tests
 
+The generated-code CI workflow runs the unit tests, local NuGet package smoke
+test, animation lifecycle checks, generated-code runtime checks, and strict PHP
+compatibility checks using the runner's installed PHP. Both CI workflows check
+package version references, and publishing also requires the local package smoke
+test. Testing additional PHP versions remains available through the commands below.
+
 Run the regression test suite from the repository root:
 
 ```powershell
@@ -91,7 +97,8 @@ filter, and fileinfo support. They lint all generated PHP files, check numeric,
 array, control-flow and text results against expected values, and run the
 existing JSON schema and HTTP upload integration checks. PHP runs without
 `php.ini`, with all error levels enabled; warnings, notices and deprecations
-fail verification, including those logged by the HTTP server. Expected
+fail verification, including those logged by the HTTP server. Required shared
+extensions are loaded explicitly when they are absent under `php -n`. Expected
 Aqualis exceptions in the five invalid-input cases are checked separately.
 Use ordinary Python execution, without `-O`, because the verifier uses assertions.
 

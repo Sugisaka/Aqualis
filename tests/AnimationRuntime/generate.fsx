@@ -1,4 +1,8 @@
+#if RELEASE
+#r "../../bin/Release/net10.0/Aqualis.dll"
+#else
 #r "../../bin/Debug/net10.0/Aqualis.dll"
+#endif
 
 open System.IO
 open Aqualis

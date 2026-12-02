@@ -38,6 +38,9 @@ jobs:
           "$RUNNER_TEMP/aqualis-python-scipy/bin/python" -m pip install --disable-pip-version-check numpy scipy
           echo "$RUNNER_TEMP/aqualis-python-core/bin" >> "$GITHUB_PATH"
 
+      - name: Check package version references
+        run: python3 scripts/verify-package-version.py
+
       - name: Restore solution
         run: dotnet restore Aqualis.slnx
 
@@ -46,6 +49,17 @@ jobs:
 
       - name: Run Aqualis tests
         run: dotnet test Aqualis.slnx --configuration Release --no-build --no-restore
+
+      - name: Pack and test local NuGet package
+        run: |
+          dotnet pack Aqualis.fsproj --configuration Release --no-build --no-restore --output artifacts
+          dotnet restore tests/Aqualis.PackageSmoke/Aqualis.PackageSmoke.fsproj --configfile tests/Aqualis.PackageSmoke/NuGet.Config
+          dotnet run --project tests/Aqualis.PackageSmoke/Aqualis.PackageSmoke.fsproj --configuration Release --no-restore
+
+      - name: Verify animation lifecycle
+        run: |
+          dotnet fsi --define:RELEASE tests/AnimationRuntime/generate.fsx "$RUNNER_TEMP/aqualis-animation"
+          node tests/AnimationRuntime/verify.mjs "$RUNNER_TEMP/aqualis-animation"
 
       - name: Generate smoke programs
         run: |
@@ -61,11 +75,16 @@ jobs:
           AQUALIS_SCIPY_PYTHON: ${{ runner.temp }}/aqualis-python-scipy/bin/python
         run: bash scripts/verify-generated-code.sh "$RUNNER_TEMP/aqualis-generated"
 
+      - name: Verify PHP compatibility without warnings
+        run: python3 scripts/verify-php-compatibility.py "$RUNNER_TEMP/aqualis-generated"
+
       - name: Preserve failed generated programs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: generated-code-failure
-          path: ${{ runner.temp }}/aqualis-generated
+          path: |
+            ${{ runner.temp }}/aqualis-generated
+            ${{ runner.temp }}/aqualis-animation
           if-no-files-found: ignore
           retention-days: 7
