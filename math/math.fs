@@ -75,6 +75,10 @@ namespace Aqualis
         //<param name="(l,x)">計算するLegendre多項式の最高次数と引数</param>
         /// Generates Legendre polynomials of degrees zero through l into the output array.
         member _.plgndrarray (pl:double1) (l:int0,x:double0) =
+            NumericArrayValidation.require context (l .< 0)
+                "Legendre polynomial degree must be nonnegative."
+            NumericArrayValidation.require context (pl.size1 .<= l)
+                "Legendre polynomial output length must exceed the degree."
             context.group.Section ("0次から"+l.code+"次までのLegendre多項式を計算") <| fun () ->
                 context.ch.d <| fun pmm ->
                 context.ch.d <| fun pmmp1 ->

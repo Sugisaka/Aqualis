@@ -3186,6 +3186,34 @@ module Program =
                     c.print.t results[i].re
                     c.print.t results[i].im
 
+    let private generateLegendreArray outputRoot (directoryName, language) =
+        let generate caseName code =
+            let directory = Path.Combine(outputRoot, "special-" + caseName + "-" + directoryName)
+            Directory.CreateDirectory(directory) |> ignore
+            Compile [language] directory "smoke" "1.0" code
+        generate "legendre" <| fun c ->
+            if language = C99 then c.Setting.DebugMode ON
+            let values = c.var.d1("values", 7)
+            let argument = c.var.d0 "argument"
+            c.iter.range(0, 5) <| fun degree ->
+                for x in [-0.75; 0.0; 0.25; 1.0] do
+                    argument <== x
+                    values <== -999.0
+                    c.math.plgndrarray values (degree, argument)
+                    c.iter.num (degree+1) <| fun i -> c.print.t values[i]
+                    // The caller may supply more storage than the method needs.
+                    c.print.t values[6]
+        for name, degree, length in ["negative", -1, 1; "short", 1, 1; "empty", 0, 0] do
+            generate ("legendre-" + name) <| fun c ->
+                let order = c.var.i0 "order"
+                let extent = c.var.i0 "extent"
+                order <== degree
+                extent <== length
+                let values = c.var.d1 "values"
+                values.allocate extent
+                c.math.plgndrarray values (order, D 0.25)
+                c.print.s "UNEXPECTED SUCCESS"
+
     [<EntryPoint>]
     let main arguments =
         match arguments with
@@ -3194,12 +3222,14 @@ module Program =
             Directory.CreateDirectory(outputRoot) |> ignore
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateHankelScalar outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateHankelArray outputRoot)
+            ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateLegendreArray outputRoot)
             0
         |[| outputRoot |] ->
             let outputRoot = Path.GetFullPath(outputRoot)
             Directory.CreateDirectory(outputRoot) |> ignore
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateHankelScalar outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateHankelArray outputRoot)
+            ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateLegendreArray outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateLetDerivatives outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateScaledTikhonov outputRoot)
             ["c", C99; "fortran", Fortran; "python", Python] |> List.iter (generateLinearAliasing outputRoot)

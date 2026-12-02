@@ -41,6 +41,25 @@ inspection; use a dedicated directory rather than one containing other data.
 The existing `test` directory remains available for samples and manual
 verification. Automated assertions belong under `tests/`.
 
+## Special-function runtime regression
+
+The main generated-code verifier also checks the spherical Hankel APIs against
+analytic formulas and Legendre arrays against closed polynomial formulas.
+It checks C array accesses in debug mode and enables Fortran runtime bounds checks.
+To generate only these fixtures, run:
+
+```powershell
+dotnet run --project tests/Aqualis.GeneratedCodeSmoke/Aqualis.GeneratedCodeSmoke.fsproj -- artifacts/special-functions special-functions
+```
+
+Then run the following on Linux or WSL, using the Linux path to the output:
+
+```bash
+python3 scripts/verify-special-functions.py artifacts/special-functions hankel-scalar
+python3 scripts/verify-special-functions.py artifacts/special-functions hankel-array
+python3 scripts/verify-special-functions.py artifacts/special-functions legendre
+```
+
 ## Animation lifecycle regression
 
 With .NET 10 and Node.js installed, run these commands from the repository root:

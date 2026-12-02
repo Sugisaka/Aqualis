@@ -1449,5 +1449,6 @@ bash "$(dirname "$0")/verify-review-regressions.sh" "$output_root" spline-functi
 
 python3 "$(dirname "$0")/verify-special-functions.py" "$output_root" hankel-scalar
 python3 "$(dirname "$0")/verify-special-functions.py" "$output_root" hankel-array
+python3 "$(dirname "$0")/verify-special-functions.py" "$output_root" legendre
 
 printf '%s\n' 'All generated-code runtime checks passed.'
