@@ -805,7 +805,7 @@ module WebGenerationStateTests =
         let generated = File.ReadAllText(Path.Combine(output.Path, projectName + ".html"))
         Assert.Contains("let pagecount = 1;", generated)
         Assert.Contains(
-            "document.addEventListener(\"DOMContentLoaded\", () => {\n    const start = autoAnimationMap['page'+pagecount];\n    if (typeof start === \"function\") start();\n}, { once: true });",
+            "document.addEventListener(\"DOMContentLoaded\", () => {\n    startPageAnimation();\n}, { once: true });",
             generated.Replace("\r\n", "\n"))
         let autoAnimation = File.ReadAllText(Path.Combine(output.Path, "contents_" + projectName, "autoAnimation.js"))
         Assert.Contains("page1: () => {", autoAnimation)

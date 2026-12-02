@@ -238,11 +238,13 @@ type FigureAnimation(context:HtmlGenerationContext,figcounter:int,originX:int,or
         let fname = "start" + buttonIndex
         context.switchJSAnimationStart <| fun ctx ->
             ctx.writein (fname+": () => {")
+            ctx.writein ("    animationResetMap['reset" + buttonIndex + "']();")
+            ctx.writein ("    const runState = startAnimation('" + buttonIndex + "');")
             for idstart,_,setting,isLoop in animeFlow do
                 if isLoop then
-                    ctx.writein ("    repeat(" + idstart + ", " + InvariantFormat.integer setting.FrameTime + ", " + InvariantFormat.integer setting.FrameNumber + ");")
+                    ctx.writein ("    repeat(runState, " + idstart + ", " + InvariantFormat.integer setting.FrameTime + ", " + InvariantFormat.integer setting.FrameNumber + ");")
                 else
-                    ctx.writein ("    repeatSeq(" + idstart + ", " + InvariantFormat.integer setting.FrameTime + ", " + InvariantFormat.integer setting.FrameNumber + ", () => {")
+                    ctx.writein ("    repeatSeq(runState, " + idstart + ", " + InvariantFormat.integer setting.FrameTime + ", " + InvariantFormat.integer setting.FrameNumber + ", () => {")
             for _,_,_,isLoop in animeFlow do
                 if isLoop then
                     ()
@@ -257,6 +259,7 @@ type FigureAnimation(context:HtmlGenerationContext,figcounter:int,originX:int,or
         let fname = "reset" + buttonIndex
         context.switchJSAnimationReset <| fun ctx ->
             ctx.writein (fname+": () => {")
+            ctx.writein ("    stopAnimation('" + buttonIndex + "');")
             for _,idreset,_,_ in animeFlow do
                 ctx.writein ("    " + idreset + "();")
             ctx.writein "},"

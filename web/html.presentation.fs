@@ -32,16 +32,44 @@ module dochtml =
         context.switchAutoAnimation <| fun ctx ->
             ctx.writein "const autoAnimationMap = {"
         context.switchAnimationSeq <| fun ctx ->
-            ctx.writein "function repeatSeq(fn, interval, Nt, onComplete)"
+            ctx.writein """const animationRuns = new Map();
+function stopAnimation(group) {
+    const run = animationRuns.get(group);
+    if (!run) return;
+    run.active = false;
+    for (const timer of run.timers) clearTimeout(timer);
+    run.timers.clear();
+    animationRuns.delete(group);
+}
+function startAnimation(group) {
+    stopAnimation(group);
+    const run = { active: true, timers: new Set() };
+    animationRuns.set(group, run);
+    return run;
+}
+function scheduleAnimation(run, callback, interval) {
+    if (!run.active) return;
+    const timer = setTimeout(() => {
+        run.timers.delete(timer);
+        if (run.active) callback();
+    }, interval);
+    run.timers.add(timer);
+}
+function startPageAnimation() {
+    const start = autoAnimationMap['page'+pagecount];
+    if (typeof start === "function") start();
+}"""
+            ctx.writein "function repeatSeq(runState, fn, interval, Nt, onComplete)"
             ctx.writein "{"
             ctx.writein "    let t = 0;"
             ctx.writein "    function run()"
             ctx.writein "    {"
+            ctx.writein "        if (!runState.active) return;"
             ctx.writein "        if (t < Nt)"
             ctx.writein "        {"
             ctx.writein "            fn(t);"
             ctx.writein "            t++;"
-            ctx.writein "            setTimeout(run, interval);"
+            ctx.writein "            scheduleAnimation(runState, run, interval);"
             ctx.writein "        }"
             ctx.writein "        else"
             ctx.writein "        {"
@@ -50,18 +78,19 @@ module dochtml =
             ctx.writein "    }"
             ctx.writein "    run();"
             ctx.writein "}"
-            ctx.writein "function repeat(fn, interval, Nt)"
+            ctx.writein "function repeat(runState, fn, interval, Nt)"
             ctx.writein "{"
             ctx.writein "    let t = 0;"
             ctx.writein "    function run()"
             ctx.writein "    {"
+            ctx.writein "        if (!runState.active) return;"
             ctx.writein "        if(t == Nt)"
             ctx.writein "        {"
             ctx.writein "            t = 0;"
             ctx.writein "        }"
             ctx.writein "        fn(t);"
             ctx.writein "        t++;"
-            ctx.writein "        setTimeout(run, interval);"
+            ctx.writein "        scheduleAnimation(runState, run, interval);"
             ctx.writein "    }"
             ctx.writein "    run();"
             ctx.writein "}"
@@ -77,8 +106,7 @@ module dochtml =
             context.slideAnimation.jsNextPrevKeys()
             context.switchJSMain <| fun ctx ->
                 ctx.writein "document.addEventListener(\"DOMContentLoaded\", () => {"
-                ctx.writein "    const start = autoAnimationMap['page'+pagecount];"
-                ctx.writein "    if (typeof start === \"function\") start();"
+                ctx.writein "    startPageAnimation();"
                 ctx.writein "}, { once: true });"
         // head、body要素書き込みストリームを閉じてhead、body要素のコード取得
         let codeDraw = context.switchJSMain <| fun ctx ->
@@ -161,6 +189,7 @@ module dochtml =
                     ctx.writein "};"
                     ctx.writein ""
                     ctx.writein "function resetAll(){"
+                    ctx.writein "    for (const group of animationRuns.keys()) stopAnimation(group);"
                     ctx.writein "    for (const key in animationResetMap) {"
                     ctx.writein "        if (typeof animationResetMap[key] === \"function\") {"
                     ctx.writein "            animationResetMap[key]();"

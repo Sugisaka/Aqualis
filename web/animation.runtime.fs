@@ -68,9 +68,9 @@ type ContextSlideAnimation internal (context:HtmlGenerationContext) =
             let audioDirectoryLiteral = JsonSerializer.Serialize(audioDir + "/")
             ctx.writein "function drawNext()"
             ctx.writein "{"
-            ctx.writein "    resetAll();"
             ctx.writein ("    if(pagecount<"+InvariantFormat.integer animationCount+")")
             ctx.writein "    {"
+            ctx.writein "        resetAll();"
             ctx.writein "        const swc = document.getElementById(\"switchCharacter\");"
             ctx.writein "        const sws = document.getElementById(\"switchSubtitle\");"
             ctx.writein "        const swa = document.getElementById(\"switchAudio\");"
@@ -117,7 +117,7 @@ type ContextSlideAnimation internal (context:HtmlGenerationContext) =
             ctx.writein ("            audioPlayer.src = " + audioDirectoryLiteral + " + audioList[pagecount-1];")
             ctx.writein "            audioPlayer.play();"
             ctx.writein "        }"
-            ctx.writein "        autoAnimationMap['page'+pagecount]();"
+            ctx.writein "        startPageAnimation();"
             ctx.writein "    }"
             ctx.writein "}"
     /// <summary>
@@ -128,9 +128,9 @@ type ContextSlideAnimation internal (context:HtmlGenerationContext) =
             let audioDirectoryLiteral = JsonSerializer.Serialize(audioDir + "/")
             ctx.writein "function drawPrev()"
             ctx.writein "{"
-            ctx.writein "    resetAll();"
             ctx.writein "    if(pagecount>1)"
             ctx.writein "    {"
+            ctx.writein "        resetAll();"
             ctx.writein "        const swc = document.getElementById(\"switchCharacter\");"
             ctx.writein "        const sws = document.getElementById(\"switchSubtitle\");"
             ctx.writein "        const swa = document.getElementById(\"switchAudio\");"
@@ -177,6 +177,7 @@ type ContextSlideAnimation internal (context:HtmlGenerationContext) =
             ctx.writein ("            audioPlayer.src = " + audioDirectoryLiteral + " + audioList[pagecount-1];")
             ctx.writein "            audioPlayer.play();"
             ctx.writein "        }"
+            ctx.writein "        startPageAnimation();"
             ctx.writein "    }"
             ctx.writein "}"
     /// <summary>

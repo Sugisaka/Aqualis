@@ -41,6 +41,22 @@ inspection; use a dedicated directory rather than one containing other data.
 The existing `test` directory remains available for samples and manual
 verification. Automated assertions belong under `tests/`.
 
+## Animation lifecycle regression
+
+With .NET 10 and Node.js installed, run these commands from the repository root:
+
+```powershell
+dotnet build Aqualis.fsproj
+dotnet fsi tests/AnimationRuntime/generate.fsx .animation-runtime
+node tests/AnimationRuntime/verify.mjs .animation-runtime
+```
+
+This executes the generated JavaScript with a minimal DOM and deterministic
+timers. It checks initial playback, repeated page navigation, cancellation of
+pending callbacks and sequential continuations, independent animation groups,
+Start/Reset behavior, and navigation at the first and last pages. Use a dedicated
+output directory for the generated HTML and assets.
+
 ## PHP version compatibility
 
 Generate the current smoke programs, then run the PHP-only checks on Linux
