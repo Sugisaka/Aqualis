@@ -240,6 +240,8 @@ namespace Aqualis
                         else
                             match x with
                             |Add _|Sub _|Mul _|Div _|Inv _|Pow _ -> "(" + x.evalF c + ")"
+                            |Int value when value < 0 -> "(" + x.evalF c + ")"
+                            |Dbl value when value < 0.0 -> "(" + x.evalF c + ")"
                             |_ -> x.evalF c
                     let exponentValue =
                         match y with

@@ -9,6 +9,14 @@ open Aqualis
 
 module NumericFormattingTests =
     [<Fact>]
+    let ``Fortran powers preserve negative constant bases`` () =
+        use context = Aqualis.BlankWriter Fortran
+        let exponent = Var(It 4,"exponent",NaN)
+        Assert.Equal("(-2.0d0)**exponent", (Pow(Dt,Dbl -2.0,exponent)).evalF context)
+        Assert.Equal("(-2)**exponent", (Pow(It 4,Int -2,exponent)).evalF context)
+        Assert.Equal("2.0d0**exponent", (Pow(Dt,Dbl 2.0,exponent)).evalF context)
+
+    [<Fact>]
     let ``wide integer remainder does not narrow its operands to 32 bits`` () =
         let value = Mod(It 8,Var(It 8,"left",NaN),Var(It 8,"right",NaN))
         Assert.Equal(It 8,value.simp.etype)
