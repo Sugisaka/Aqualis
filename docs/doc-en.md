@@ -1376,6 +1376,27 @@ ctx.ch.i <| fun total ->
 
 `HTML`, `HTMLSequenceDiagram`, `JavaScript`, and `PHP` are available generation targets. `ctx.html` builds HTML elements, forms, tables, mathematical displays, figures, and animations. `ctx.php` handles PHP variables, branches, and JSON input/output; form input is also available through `ctx.form`. Choose the Web APIs appropriate for the selected target.
 
+### Grouping SVG shapes
+
+`figure.group (dx,dy) code` emits shapes inside `<g transform="translate(dx,dy)">`. Coordinates increase to the right and down; translations use SVG coordinate units. Groups can be nested and do not affect subsequent siblings. The existing polyline method is named `polyLine`.
+
+```fsharp
+ctx.html.fig position.Origin <| fun (f,_) ->
+    let pen = Style[stroke.color "#000000";stroke.width 4.430874]
+    f.group (0.017927,0.) <| fun () ->
+        f.line pen (position(753.248553,459.256588)) (position(753.248553,20.600078))
+        f.polygon (Style[stroke.color "#000000";fill.color "#000000";stroke.width 1.476958])
+            [position(760.893850,44.701841);position(753.248553,16.169204);position(745.603256,44.701841)]
+        f.polyLine (Style[stroke.color "#0000ff";stroke.width 4.430874;fill.color "none"])
+            [for i in 0..100 ->
+                let x = float i * 10.
+                position(x,200.+100.*sin(x/100.))]
+```
+
+The existing `html.fig` runs its callback twice: once to measure the bounds and again to emit SVG. Group translations participate in bounds collection. Keep callbacks limited to drawing and related calculations, avoiding side effects such as file writes or counter updates. An API with an explicit position, viewport size, and viewBox is still needed separately from this bounds-based `fig` API.
+
+When constructing `figure` directly, supply an enclosing-element writer to emit groups: `figure(html.taga, fun (tag,attributes) code -> html.tagb (tag,attributes) code)`. The original single-writer constructor remains available for ungrouped figures and bounds collection.
+
 ### External assets and safe input handling
 
 Generated HTML does not reference external CDNs by default. To use MathJax or a font stylesheet, specify a relative URL to a deployed file or an explicitly chosen HTTPS URL. Aqualis does not bundle or download these external assets.

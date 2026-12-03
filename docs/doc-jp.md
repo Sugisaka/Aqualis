@@ -1363,6 +1363,27 @@ ctx.ch.i <| fun total ->
 
 `HTML`、`HTMLSequenceDiagram`、`JavaScript`、`PHP`を生成先として選択できる。`ctx.html`はHTML要素、フォーム、表、数式表示、図やアニメーションを組み立てる。`ctx.php`はPHPの変数、条件分岐、JSONの読み書きなどを扱い、フォーム入力は`ctx.form`からも利用できる。Web向けのAPIは生成先に応じて使い分ける。
 
+### SVG図形のグループ化
+
+`figure.group (dx,dy) code`は`<g transform="translate(dx,dy)">`の中に図形を出力する。座標は右向きがx正、下向きがy正で、移動量はSVG内の座標単位。グループは入れ子にでき、閉じた後の図形には移動が適用されない。折れ線の既存メソッド名は`polyLine`。
+
+```fsharp
+ctx.html.fig position.Origin <| fun (f,_) ->
+    let pen = Style[stroke.color "#000000";stroke.width 4.430874]
+    f.group (0.017927,0.) <| fun () ->
+        f.line pen (position(753.248553,459.256588)) (position(753.248553,20.600078))
+        f.polygon (Style[stroke.color "#000000";fill.color "#000000";stroke.width 1.476958])
+            [position(760.893850,44.701841);position(753.248553,16.169204);position(745.603256,44.701841)]
+        f.polyLine (Style[stroke.color "#0000ff";stroke.width 4.430874;fill.color "none"])
+            [for i in 0..100 ->
+                let x = float i * 10.
+                position(x,200.+100.*sin(x/100.))]
+```
+
+既存の`html.fig`は、図形全体の範囲を計測してからSVGを出力するため、コールバックを2回実行する。`group`の移動量も計測に含まれる。コールバック内では描画用の計算を行い、ファイル書き込みやカウンターの更新などの副作用を避ける。SVGの位置・表示サイズ・viewBoxを固定するAPIは、この範囲計測型の`fig`とは別に必要となる。
+
+`figure`を直接構築する場合、グループの出力には囲み要素用のwriterも渡す（`figure(html.taga, fun (tag,attributes) code -> html.tagb (tag,attributes) code)`）。従来の単一writerのコンストラクターは、グループを含まない図形と範囲計測に引き続き利用できる。
+
 ### 外部アセットと安全な入力処理
 
 生成HTMLは標準では外部CDNを参照しない。MathJaxまたはフォントを使う場合は、配置済みのファイルへの相対URLか、明示的に選んだHTTPS URLを指定する。Aqualisはこれらの外部アセットを同梱・ダウンロードしない。

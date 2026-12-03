@@ -784,7 +784,7 @@ namespace Aqualis
 
         /// Writes positioned figure content.
         member this.fig (p:position) code =
-            let f = figure(this.taga)
+            let f = figure(this.taga, writeGroup = fun (tag,attributes) code -> this.tagb (tag,attributes) code)
             code(f,p)
             let sx,sy,mx,my = f.setWriteMode()
             writein (
@@ -935,6 +935,13 @@ namespace Aqualis
         let mutable ymin:option<double> = None
         let mutable ymax:option<double> = None
         let mutable writeMode = false
+        let mutable translation = position.Origin
+        let mutable writeGroup:((string * list<Atr>) -> (unit -> unit) -> unit) option = None
+        /// Creates a figure with both primitive and enclosing-element writers.
+        new(writeTag:(string * list<Atr>) -> unit,writeGroup:(string * list<Atr>) -> (unit -> unit) -> unit) as this =
+            figure(writeTag)
+            then this.setGroupWriter writeGroup
+        member private _.setGroupWriter writer = writeGroup <- Some writer
         /// Gets the padding around the figure bounds.
         member _.Padding with get() = padding
         /// Gets the minimum recorded horizontal coordinate.
@@ -956,6 +963,7 @@ namespace Aqualis
 
         /// Expands the tracked figure bounds to include a position.
         member private _.updateRange(p:position) =
+            let p = p + translation
             match xmin with
             |None ->
                 xmin <- Some p.x
@@ -981,6 +989,26 @@ namespace Aqualis
             |Some yy when p.y>yy ->
                 ymax <- Some p.y
             |_ -> ()
+
+        /// Groups SVG shapes under a translation in the figure's coordinates (x right, y down).
+        /// Translations compose for nested groups and are included in the bounds-collection pass.
+        /// Like other figure content, code runs once per pass when used with html.fig.
+        member _.group (dx:float,dy:float) (code:unit -> unit) =
+            if not (Double.IsFinite dx && Double.IsFinite dy) then
+                invalidArg "translation" "Group translation coordinates must be finite."
+            let previous = translation
+            translation <- translation + position(dx,dy)
+            try
+                if writeMode then
+                    match writeGroup with
+                    | Some write ->
+                        write ("g",[Atr("transform","translate("+InvariantFormat.number dx+","+InvariantFormat.number dy+")")]) code
+                    | None ->
+                        invalidOp "Emitting a group requires a container writer. Use html.fig or supply writeGroup to figure."
+                else
+                    code()
+            finally
+                translation <- previous
 
         /// Records line bounds or emits a line element, depending on write mode.
         member this.line (s:Style) = fun (startP:position) (endP:position) ->
