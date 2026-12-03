@@ -7,7 +7,7 @@ let version = "1.0.0"
 let outputdir = @"C:\home\work"
 //#############################################################################
 
-#r "nuget: Aqualis, 188.1.3"
+#r "nuget: Aqualis, 188.1.4"
 
 open Aqualis
  
