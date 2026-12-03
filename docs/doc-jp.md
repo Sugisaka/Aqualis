@@ -1380,9 +1380,54 @@ ctx.html.fig position.Origin <| fun (f,_) ->
                 position(x,200.+100.*sin(x/100.))]
 ```
 
-既存の`html.fig`は、図形全体の範囲を計測してからSVGを出力するため、コールバックを2回実行する。`group`の移動量も計測に含まれる。コールバック内では描画用の計算を行い、ファイル書き込みやカウンターの更新などの副作用を避ける。SVGの位置・表示サイズ・viewBoxを固定するAPIは、この範囲計測型の`fig`とは別に必要となる。
+既存の`html.fig`は、図形全体の範囲を計測してからSVGを出力するため、コールバックを2回実行する。`group`の移動量も計測に含まれる。コールバック内では描画用の計算を行い、ファイル書き込みやカウンターの更新などの副作用を避ける。SVGの位置・表示サイズ・viewBoxを指定どおりに保つ場合は、次の`figFixed`を使う。
 
 `figure`を直接構築する場合、グループの出力には囲み要素用のwriterも渡す（`figure(html.taga, fun (tag,attributes) code -> html.tagb (tag,attributes) code)`）。従来の単一writerのコンストラクターは、グループを含まない図形と範囲計測に引き続き利用できる。
+
+### 固定座標の図と画素タイル
+
+`html.figFixed(position,width,height)`は、図の位置と表示サイズをCSSのpx値で指定する。位置は包含する配置済みHTML要素からの相対座標。コールバックを1回だけ実行し、図形の範囲計測・余白追加・座標補正を行わない。既定のviewBoxは`0 0 width height`で、図内の1座標単位が1pxに対応する。
+
+```fsharp
+ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
+    let values = [[0;1;0];[1;0;1]]
+    f.pixelGrid(position(20.,30.),24.,values,PixelColor.binary("#000000","#ffffff"),
+                style=Style[stroke.color "#777777";stroke.width 1.])
+    f.pixelGrid(position(140.,30.),20.,[[0;128;255];[64;192;32]])
+    f.pixelGrid(position(260.,30.),20.,[[(255,0,0);(0,128,255)]],PixelColor.rgb,gap=2.)
+    f.pixelGrid(position(20.,120.),24.,values,PixelColor.binary("none","#ff00ff"),
+                style=Style[fill.opacity 0.2])
+```
+
+`pixelGrid`の座標は左上、画素サイズは正方形の一辺。リストは上から順に行を並べ、各行の値は左から右へ並べる。各行の長さは同じにする。空の画像は何も描画しない。`gap`は隣り合う画素の間隔で、既定は0。各画素の外側に余分な間隔は付かない。
+
+色変換を省略した場合は整数0～255のグレースケール（0が黒、255が白）。`PixelColor.gray`は実数0～1、`PixelColor.rgb`は8bit RGB、`PixelColor.binary`は0と1に対応する色を明示する。任意の画素値も`value -> CSS色文字列`の関数で表せる。値の自動正規化は行わない。`style`で枠線や透明度を指定でき、塗り色は画素ごとの変換結果で決まる。SVGのrectを出力するため、ラスター画像ファイルは生成しない。
+
+異なる内部座標系を使う図では、`figFixed(...,viewBox=(vx,vy,vw,vh),aspectRatio=SvgAspectRatio.Meet)`のように明示する。`Stretch`（既定）は縦横を表示枠に合わせ、`Meet`は縦横比を保って中央に収め、`Slice`は枠を覆う大きさにする。viewBoxを変更した場合は、その変換に従って図形や線幅が表示される。
+
+### 図形の小数寸法・ID・数値パス
+
+従来の`f.rect style position width height`などの呼び出しを維持しつつ、小数寸法やIDを指定するタプル形式も利用できる。
+
+```fsharp
+ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
+    let pen = Style[stroke.color "#2463ad";stroke.width 1.5;fill.color "none"]
+    f.rect(pen,position(10.25,20.5),45.5,30.25,id="frame")
+    f.ellipse(pen,position(120.,70.),20.5,35.25,id="oval")
+    f.circle(pen,position(180.,70.),12.5)
+    f.line(pen,position(10.,10.),position(40.,20.),id="ray")
+    f.polygon(pen,[position(200.,10.);position(220.,30.);position(180.,30.)],id="triangle")
+    f.polyline(pen,[position(10.,100.);position(30.,120.);position(60.,105.)],id="wave")
+    f.grid(pen,position(250.,20.),3,2,20.5,20.5)
+    f.curve(pen,0.,2.*System.Math.PI,100,(fun t -> position(20.+40.*t,220.-30.*sin t)))
+    f.path(pen,[SvgPathCommand.MoveTo(position(350.,20.));
+                SvgPathCommand.ArcTo(20.,30.,0.,false,true,position(390.,20.))],id="arc")
+    f.path(Style[{Key="visibility";Value="hidden"}],[],id="animated-arc")
+```
+
+`grid`はセル境界を共有し、一つの境界線を一回だけ描く。`curve`は始点・終点を含めて指定区間を等分し、座標を返す関数から折れ線を作る。自動的な軸の反転や拡大縮小は行わない。小数の破線間隔には`stroke.dasharrayFloat [3.5;2.25]`を使う。
+
+`SvgPathCommand`は絶対座標の`MoveTo`、`LineTo`、`CubicTo`、`QuadraticTo`、`ArcTo`、`Close`を持つ。空リストはアニメーション用の空のpath要素になる。範囲計測型の`html.fig`で空でないパスを描く場合は、`bounds={Left=...;Top=...;Right=...;Bottom=...}`でパス全体を含む局所座標の矩形を渡す。`figFixed`では不要。
 
 ### 外部アセットと安全な入力処理
 

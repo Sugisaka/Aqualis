@@ -1393,9 +1393,54 @@ ctx.html.fig position.Origin <| fun (f,_) ->
                 position(x,200.+100.*sin(x/100.))]
 ```
 
-The existing `html.fig` runs its callback twice: once to measure the bounds and again to emit SVG. Group translations participate in bounds collection. Keep callbacks limited to drawing and related calculations, avoiding side effects such as file writes or counter updates. An API with an explicit position, viewport size, and viewBox is still needed separately from this bounds-based `fig` API.
+The existing `html.fig` runs its callback twice: once to measure the bounds and again to emit SVG. Group translations participate in bounds collection. Keep callbacks limited to drawing and related calculations, avoiding side effects such as file writes or counter updates. Use `figFixed` below to preserve an explicit position, display size, and viewBox.
 
 When constructing `figure` directly, supply an enclosing-element writer to emit groups: `figure(html.taga, fun (tag,attributes) code -> html.tagb (tag,attributes) code)`. The original single-writer constructor remains available for ungrouped figures and bounds collection.
+
+### Fixed coordinates and pixel tiles
+
+`html.figFixed(position,width,height)` specifies the SVG position and display size in CSS pixels, relative to its containing positioned HTML element. Its callback runs once. It performs no bounds collection, padding, or coordinate correction. The default viewBox is `0 0 width height`, making one internal coordinate unit equal to one CSS pixel.
+
+```fsharp
+ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
+    let values = [[0;1;0];[1;0;1]]
+    f.pixelGrid(position(20.,30.),24.,values,PixelColor.binary("#000000","#ffffff"),
+                style=Style[stroke.color "#777777";stroke.width 1.])
+    f.pixelGrid(position(140.,30.),20.,[[0;128;255];[64;192;32]])
+    f.pixelGrid(position(260.,30.),20.,[[(255,0,0);(0,128,255)]],PixelColor.rgb,gap=2.)
+    f.pixelGrid(position(20.,120.),24.,values,PixelColor.binary("none","#ff00ff"),
+                style=Style[fill.opacity 0.2])
+```
+
+`pixelGrid` takes a top-left coordinate and the side length of a square pixel. Lists represent rows from top to bottom and values from left to right. Rows must have equal lengths; empty images emit no tiles. The optional `gap` is the space between adjacent tiles, defaults to zero, and adds no outer spacing.
+
+Without a color mapper, values are 8-bit integers (0 black, 255 white). `PixelColor.gray` maps real values in [0,1], `PixelColor.rgb` maps 8-bit RGB triples, and `PixelColor.binary` maps 0 and 1 to specified colors. A custom `value -> CSS color string` function supports other value types. Values are never automatically normalized. `style` controls borders and opacity; each pixel's mapped color supplies its fill. The method emits SVG rectangles and creates no raster files.
+
+For a different internal coordinate system, explicitly pass `figFixed(...,viewBox=(vx,vy,vw,vh),aspectRatio=SvgAspectRatio.Meet)`. `Stretch` (the default) fits both dimensions independently, `Meet` centers the viewBox while preserving its aspect ratio, and `Slice` covers the display rectangle. An explicit viewBox changes how geometry and stroke widths map to the display.
+
+### Fractional dimensions, IDs, and numeric paths
+
+Legacy calls such as `f.rect style position width height` remain available. Tuple-form overloads accept fractional dimensions and optional IDs.
+
+```fsharp
+ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
+    let pen = Style[stroke.color "#2463ad";stroke.width 1.5;fill.color "none"]
+    f.rect(pen,position(10.25,20.5),45.5,30.25,id="frame")
+    f.ellipse(pen,position(120.,70.),20.5,35.25,id="oval")
+    f.circle(pen,position(180.,70.),12.5)
+    f.line(pen,position(10.,10.),position(40.,20.),id="ray")
+    f.polygon(pen,[position(200.,10.);position(220.,30.);position(180.,30.)],id="triangle")
+    f.polyline(pen,[position(10.,100.);position(30.,120.);position(60.,105.)],id="wave")
+    f.grid(pen,position(250.,20.),3,2,20.5,20.5)
+    f.curve(pen,0.,2.*System.Math.PI,100,(fun t -> position(20.+40.*t,220.-30.*sin t)))
+    f.path(pen,[SvgPathCommand.MoveTo(position(350.,20.));
+                SvgPathCommand.ArcTo(20.,30.,0.,false,true,position(390.,20.))],id="arc")
+    f.path(Style[{Key="visibility";Value="hidden"}],[],id="animated-arc")
+```
+
+`grid` draws each shared cell boundary once. `curve` samples an evenly divided parameter interval, including both endpoints, using a function that returns drawing coordinates. It does not flip axes or rescale coordinates. Use `stroke.dasharrayFloat [3.5;2.25]` for fractional dash lengths.
+
+`SvgPathCommand` provides absolute `MoveTo`, `LineTo`, `CubicTo`, `QuadraticTo`, `ArcTo`, and `Close` commands. An empty list creates an empty path element for animation. For nonempty paths in bounds-based `html.fig`, supply `bounds={Left=...;Top=...;Right=...;Bottom=...}` enclosing the entire path in local coordinates. Bounds are unnecessary in `figFixed`.
 
 ### External assets and safe input handling
 

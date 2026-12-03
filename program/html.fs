@@ -210,6 +210,11 @@ namespace Aqualis
             let width (s:float) = {Key="stroke-width"; Value=CssLength.pixels s}
             /// Creates a CSS declaration for stroke-dasharray.
             let dasharray (s:list<int>) = {Key="stroke-dasharray"; Value=String.Join(" ",s |> List.map InvariantFormat.integer)}
+            /// Creates fractional SVG dash lengths without rounding to integer values.
+            let dasharrayFloat (lengths:float list) =
+                if lengths |> List.exists(fun value -> not (Double.IsFinite value) || value<0.) then
+                    invalidArg "lengths" "Dash lengths must be finite and nonnegative."
+                {Key="stroke-dasharray"; Value=if lengths.IsEmpty then "none" else String.concat " " (List.map InvariantFormat.number lengths)}
             /// Creates a CSS declaration for stroke-opacity.
             let opacity(s:float) = {Key="stroke-opacity"; Value=InvariantFormat.number s}
         /// CSS fill helpers.
@@ -306,6 +311,45 @@ namespace Aqualis
         static member (+) (p1:position,p2:position) = position(p1.x+p2.x, p1.y+p2.y)
         /// Subtracts the coordinates of one position from another.
         static member (-) (p1:position,p2:position) = position(p1.x-p2.x, p1.y-p2.y)
+
+    /// How a fixed SVG viewBox fits its display rectangle.
+    [<RequireQualifiedAccess>]
+    type SvgAspectRatio =
+        | Stretch
+        | Meet
+        | Slice
+
+    /// Absolute SVG path commands. Coordinates increase to the right and down.
+    [<RequireQualifiedAccess>]
+    type SvgPathCommand =
+        | MoveTo of position
+        | LineTo of position
+        | CubicTo of control1:position * control2:position * endpoint:position
+        | QuadraticTo of control:position * endpoint:position
+        | ArcTo of radiusX:float * radiusY:float * rotation:float * largeArc:bool * sweep:bool * endpoint:position
+        | Close
+
+    /// Explicit pixel-value to CSS-color mappings; no automatic normalization is applied.
+    [<RequireQualifiedAccess>]
+    module PixelColor =
+        let private channel value =
+            if value<0 || value>255 then invalidArg "value" "An 8-bit color channel must be between 0 and 255."
+            value.ToString("X2",System.Globalization.CultureInfo.InvariantCulture)
+        /// Converts three 8-bit RGB channels to a CSS color.
+        let rgb (red:int,green:int,blue:int) = "#"+channel red+channel green+channel blue
+        /// Converts an 8-bit gray value (0 black, 255 white) to a CSS color.
+        let gray8 (value:int) = rgb(value,value,value)
+        /// Converts a normalized gray value (0 black, 1 white), rounding to the nearest 8-bit value.
+        let gray (value:float) =
+            if not (Double.IsFinite value) || value<0. || value>1. then
+                invalidArg "value" "A normalized gray value must be finite and between 0 and 1."
+            gray8 (int (Math.Round(255.*value,MidpointRounding.AwayFromZero)))
+        /// Maps binary values to caller-selected colors, including "none" for transparent cells.
+        let binary (zeroColor:string,oneColor:string) (value:int) =
+            match value with
+            | 0 -> zeroColor
+            | 1 -> oneColor
+            | _ -> invalidArg "value" "A binary pixel value must be 0 or 1."
 
     /// Configures optional MathJax and font assets for generated HTML.
     type HtmlAssetSettings internal (context:Aqualis) =
@@ -799,6 +843,31 @@ namespace Aqualis
             code(f,p)
             writein "</svg>"
 
+        /// Writes a fixed SVG viewport without bounds collection, padding, or coordinate correction.
+        /// With the default viewBox, one figure coordinate unit is exactly one CSS pixel.
+        /// The callback runs once. Position is relative to the containing positioned HTML element.
+        member this.figFixed(p:position,width:float,height:float,
+                             ?viewBox:(float*float*float*float),?aspectRatio:SvgAspectRatio) = fun (code:figure -> unit) ->
+            let vx,vy,vw,vh = defaultArg viewBox (0.,0.,width,height)
+            if not (List.forall Double.IsFinite [p.x;p.y;width;height;vx;vy;vw;vh]) then
+                invalidArg "viewport" "SVG position, dimensions, and viewBox must be finite."
+            if width<=0. || height<=0. || vw<=0. || vh<=0. then
+                invalidArg "viewport" "SVG dimensions and viewBox dimensions must be positive."
+            let aspect =
+                match defaultArg aspectRatio SvgAspectRatio.Stretch with
+                | SvgAspectRatio.Stretch -> "none"
+                | SvgAspectRatio.Meet -> "xMidYMid meet"
+                | SvgAspectRatio.Slice -> "xMidYMid slice"
+            let f = figure(this.taga, writeGroup = fun (tag,attributes) content -> this.tagb (tag,attributes) content)
+            f.setFixedWriteMode()
+            this.tagb ("svg",[
+                Atr("xmlns","http://www.w3.org/2000/svg")
+                Atr("viewBox",String.concat " " (List.map InvariantFormat.number [vx;vy;vw;vh]))
+                Atr("preserveAspectRatio",aspect)
+                Atr("width",CssLength.pixels width);Atr("height",CssLength.pixels height)
+                Atr("style","position:absolute;left:"+CssLength.pixels p.x+";top:"+CssLength.pixels p.y+";")])
+                (fun () -> code f)
+
         /// Writes a styled block of text at a position.
         member this.blockTextcode (s:Style) (p:position) (width:float,height:float) (borderWidth:float,borderStyle:string,borderColor:string) (text:list<string>) =
             let padding = 5
@@ -935,6 +1004,7 @@ namespace Aqualis
         let mutable ymin:option<double> = None
         let mutable ymax:option<double> = None
         let mutable writeMode = false
+        let mutable fixedCoordinates = false
         let mutable translation = position.Origin
         let mutable writeGroup:((string * list<Atr>) -> (unit -> unit) -> unit) option = None
         /// Creates a figure with both primitive and enclosing-element writers.
@@ -954,12 +1024,24 @@ namespace Aqualis
         member _.Ymax with get() = match ymax with |None -> 0.0 |Some v -> v
         /// Switches the figure from bounds collection to markup emission.
         member this.setWriteMode() =
+            fixedCoordinates <- false
             writeMode <- true
             let sizeX = this.Xmax-this.Xmin+2.0*padding
             let sizeY = this.Ymax-this.Ymin+2.0*padding
             let marginX = this.Xmin-padding
             let marginY = this.Ymin-padding
             sizeX,sizeY,marginX,marginY
+
+        /// Selects direct coordinate emission for html.figFixed.
+        member internal _.setFixedWriteMode() =
+            fixedCoordinates <- true
+            writeMode <- true
+        member private this.svgX x = if fixedCoordinates then x else x-this.Xmin+padding
+        member private this.svgY y = if fixedCoordinates then y else y-this.Ymin+padding
+        member private this.pointList (points:position list) =
+            points |> List.map(fun p -> InvariantFormat.number(this.svgX p.x)+","+InvariantFormat.number(this.svgY p.y)) |> String.concat " "
+        member private _.idAttributes id =
+            match id with | Some value -> [Atr("id",value)] | None -> []
 
         /// Expands the tracked figure bounds to include a position.
         member private _.updateRange(p:position) =
@@ -1014,10 +1096,10 @@ namespace Aqualis
         member this.line (s:Style) = fun (startP:position) (endP:position) ->
             if writeMode then
                 writeTag ("line", [
-                    Atr("x1",InvariantFormat.number (startP.x-this.Xmin+this.Padding));
-                    Atr("y1",InvariantFormat.number (startP.y-this.Ymin+this.Padding));
-                    Atr("x2",InvariantFormat.number (endP.x-this.Xmin+this.Padding));
-                    Atr("y2",InvariantFormat.number (endP.y-this.Ymin+this.Padding));]@[s.atr])
+                    Atr("x1",InvariantFormat.number (this.svgX startP.x));
+                    Atr("y1",InvariantFormat.number (this.svgY startP.y));
+                    Atr("x2",InvariantFormat.number (this.svgX endP.x));
+                    Atr("y2",InvariantFormat.number (this.svgY endP.y));]@[s.atr])
             else
                 this.updateRange startP
                 this.updateRange endP
@@ -1027,20 +1109,20 @@ namespace Aqualis
             if writeMode then
                 writeTag ("line", [
                     Atr("id",id);
-                    Atr("x1",InvariantFormat.number (startP.x-this.Xmin+this.Padding));
-                    Atr("y1",InvariantFormat.number (startP.y-this.Ymin+this.Padding));
-                    Atr("x2",InvariantFormat.number (endP.x-this.Xmin+this.Padding));
-                    Atr("y2",InvariantFormat.number (endP.y-this.Ymin+this.Padding));]@[s.atr])
+                    Atr("x1",InvariantFormat.number (this.svgX startP.x));
+                    Atr("y1",InvariantFormat.number (this.svgY startP.y));
+                    Atr("x2",InvariantFormat.number (this.svgX endP.x));
+                    Atr("y2",InvariantFormat.number (this.svgY endP.y));]@[s.atr])
             else
                 this.updateRange startP
                 this.updateRange endP
 
         /// Records rectangle bounds or emits a rectangle, depending on write mode.
-        member this.rect (s:Style) (startP:position) (sx:int) (sy:int) =
+        member this.rect (s:Style) = fun (startP:position) (sx:int) (sy:int) ->
             if writeMode then
                 writeTag ("rect", [
-                    Atr("x", InvariantFormat.number (startP.x-this.Xmin+this.Padding));
-                    Atr("y", InvariantFormat.number (startP.y-this.Ymin+this.Padding));
+                    Atr("x", InvariantFormat.number (this.svgX startP.x));
+                    Atr("y", InvariantFormat.number (this.svgY startP.y));
                     Atr("width",InvariantFormat.number sx)
                     Atr("height", InvariantFormat.number sy)]@[s.atr])
             else
@@ -1048,11 +1130,11 @@ namespace Aqualis
                 this.updateRange(startP.shift(sx,sy))
 
         /// Records ellipse bounds or emits an ellipse, depending on write mode.
-        member this.ellipse (s:Style) (center:position) (radiusX:int) (radiusY:int) =
+        member this.ellipse (s:Style) = fun (center:position) (radiusX:int) (radiusY:int) ->
             if writeMode then
                 writeTag ("ellipse", [
-                    Atr("cx", InvariantFormat.number (center.x-this.Xmin+this.Padding));
-                    Atr("cy", InvariantFormat.number (center.y-this.Ymin+this.Padding));
+                    Atr("cx", InvariantFormat.number (this.svgX center.x));
+                    Atr("cy", InvariantFormat.number (this.svgY center.y));
                     Atr("rx", InvariantFormat.number radiusX);
                     Atr("ry", InvariantFormat.number radiusY);]@[s.atr])
             else
@@ -1062,22 +1144,166 @@ namespace Aqualis
                 this.updateRange(center.shiftY radiusY)
 
         /// Records polygon bounds or emits a polygon, depending on write mode.
-        member this.polygon (s:Style) (apex:list<position>) =
+        member this.polygon (s:Style) = fun (apex:list<position>) ->
             if writeMode then
-                let pp = String.concat " " <| List.map (fun (p:position) -> InvariantFormat.number (p.x-this.Xmin+this.Padding)+","+InvariantFormat.number (p.y-this.Ymin+this.Padding)) apex
+                let pp = this.pointList apex
                 writeTag ("polygon", [Atr("points",pp)]@[s.atr])
             else
                 for q in apex do
                     this.updateRange q
 
         /// Records polyline bounds or emits a polyline, depending on write mode.
-        member this.polyLine (s:Style) (apex:list<position>) =
+        member this.polyLine (s:Style) = fun (apex:list<position>) ->
             if writeMode then
-                let pp = String.concat " " <| List.map (fun (p:position) -> InvariantFormat.number (p.x-this.Xmin+this.Padding)+","+InvariantFormat.number (p.y-this.Ymin+this.Padding)) apex
+                let pp = this.pointList apex
                 writeTag ("polyline", [Atr("points", pp)]@[s.atr])
             else
                 for q in apex do
                     this.updateRange q
+
+        /// Draws a line with optional ID; the legacy curried line calls remain available.
+        member this.line(s:Style,startP:position,endP:position,?id:string) =
+            match id with
+            | Some value -> this.line value s startP endP
+            | None -> this.line s startP endP
+
+        member private _.checkDimensions(p:position,width:float,height:float) =
+            if not (List.forall Double.IsFinite [p.x;p.y;width;height;p.x+width;p.y+height]) || width<0. || height<0. then
+                invalidArg "dimensions" "Coordinates and dimensions must be finite, and dimensions must be nonnegative."
+
+        /// Draws a rectangle with fractional dimensions and an optional animation ID.
+        member this.rect(s:Style,startP:position,width:float,height:float,?id:string) =
+            this.checkDimensions(startP,width,height)
+            if writeMode then
+                writeTag ("rect",this.idAttributes id @ [
+                    Atr("x",InvariantFormat.number(this.svgX startP.x));Atr("y",InvariantFormat.number(this.svgY startP.y))
+                    Atr("width",InvariantFormat.number width);Atr("height",InvariantFormat.number height);s.atr])
+            else
+                this.updateRange startP
+                this.updateRange(startP.shift(width,height))
+
+        /// Draws an ellipse with fractional radii and an optional animation ID.
+        member this.ellipse(s:Style,center:position,radiusX:float,radiusY:float,?id:string) =
+            this.checkDimensions(center,radiusX,radiusY)
+            if writeMode then
+                writeTag ("ellipse",this.idAttributes id @ [
+                    Atr("cx",InvariantFormat.number(this.svgX center.x));Atr("cy",InvariantFormat.number(this.svgY center.y))
+                    Atr("rx",InvariantFormat.number radiusX);Atr("ry",InvariantFormat.number radiusY);s.atr])
+            else
+                this.updateRange(center.shift(-radiusX,-radiusY))
+                this.updateRange(center.shift(radiusX,radiusY))
+
+        /// Draws a circle with a fractional radius.
+        member this.circle(s:Style,center:position,radius:float,?id:string) =
+            this.ellipse(s,center,radius,radius,?id=id)
+
+        /// Draws a polygon, optionally giving it an animation ID.
+        member this.polygon(s:Style,vertices:position list,?id:string) =
+            if writeMode then
+                writeTag ("polygon",this.idAttributes id @ [Atr("points",this.pointList vertices);s.atr])
+            else
+                for p in vertices do this.updateRange p
+
+        /// Draws a polyline, optionally giving it an animation ID.
+        member this.polyLine(s:Style,vertices:position list,?id:string) =
+            if writeMode then
+                writeTag ("polyline",this.idAttributes id @ [Atr("points",this.pointList vertices);s.atr])
+            else
+                for p in vertices do this.updateRange p
+
+        /// SVG-spelled alias for polyLine.
+        member this.polyline(s:Style,vertices:position list,?id:string) =
+            this.polyLine(s,vertices,?id=id)
+
+        /// Draws an absolute numeric SVG path, or an empty path placeholder for animation.
+        /// In bounds-based html.fig, nonempty paths require explicit local-coordinate bounds.
+        member this.path(s:Style,commands:SvgPathCommand list,?id:string,?bounds:Anchor) =
+            let number value =
+                if not (Double.IsFinite value) then invalidArg "commands" "Path coordinates must be finite."
+                InvariantFormat.number value
+            let point (p:position) = number(this.svgX p.x)+" "+number(this.svgY p.y)
+            let radius value =
+                if value<0. then invalidArg "commands" "Arc radii must be nonnegative."
+                number value
+            let flag b = if b then "1" else "0"
+            match commands with
+            | [] | SvgPathCommand.MoveTo _::_ -> ()
+            | _ -> invalidArg "commands" "A nonempty path must begin with MoveTo."
+            let data = commands |> List.map (function
+                | SvgPathCommand.MoveTo p -> "M "+point p
+                | SvgPathCommand.LineTo p -> "L "+point p
+                | SvgPathCommand.CubicTo(c1,c2,p) -> "C "+point c1+" "+point c2+" "+point p
+                | SvgPathCommand.QuadraticTo(c,p) -> "Q "+point c+" "+point p
+                | SvgPathCommand.ArcTo(rx,ry,rotation,largeArc,sweep,p) ->
+                    "A "+radius rx+" "+radius ry+" "+number rotation+" "+flag largeArc+" "+flag sweep+" "+point p
+                | SvgPathCommand.Close -> "Z") |> String.concat " "
+            if writeMode then
+                writeTag ("path",this.idAttributes id @ (if commands.IsEmpty then [] else [Atr("d",data)]) @ [s.atr])
+            else
+                match bounds with
+                | Some b ->
+                    this.checkDimensions(position(b.Left,b.Top),b.Right-b.Left,b.Bottom-b.Top)
+                    this.updateRange(position(b.Left,b.Top))
+                    this.updateRange(position(b.Right,b.Bottom))
+                | None when commands.IsEmpty -> ()
+                | None -> invalidArg "bounds" "Use html.figFixed or supply bounds for a nonempty path in html.fig."
+
+        /// Draws a rectangular tile array. The first list is the top row, and columns run left to right.
+        /// color maps each value to a CSS fill; style supplies borders or opacity. gap defaults to zero.
+        member this.pixelGrid(p:position,pixelSize:float,pixels:'T list list,color:'T -> string,?style:Style,?gap:float) =
+            let gap = defaultArg gap 0.
+            if not (Double.IsFinite pixelSize && Double.IsFinite gap) || pixelSize<=0. || gap<0. then
+                invalidArg "pixelSize" "Pixel size must be positive and gap nonnegative; both must be finite."
+            let rows = pixels |> List.map List.toArray |> List.toArray
+            let columns = if rows.Length=0 then 0 else rows.[0].Length
+            if rows |> Array.exists(fun row -> row.Length<>columns) then
+                invalidArg "pixels" "All pixel rows must have the same length."
+            let extent count = if count=0 then 0. else float count*pixelSize+float(count-1)*gap
+            this.checkDimensions(p,extent columns,extent rows.Length)
+            // Map the entire array before writing anything so invalid values cannot leave a partial image.
+            let colors = rows |> Array.map(Array.map(fun value ->
+                let result = color value
+                if String.IsNullOrWhiteSpace result then invalidArg "color" "A pixel color must be a nonempty CSS color."
+                result))
+            if columns>0 && rows.Length>0 then
+                if writeMode then
+                    let common = Style[stroke.color "none"] + defaultArg style Style.blank
+                    for row in 0..rows.Length-1 do
+                        for column in 0..columns-1 do
+                            let origin = p.shift(float column*(pixelSize+gap),float row*(pixelSize+gap))
+                            this.rect(common+Style[fill.color colors.[row].[column]],origin,pixelSize,pixelSize)
+                else
+                    this.updateRange p
+                    this.updateRange(p.shift(extent columns,extent rows.Length))
+
+        /// Draws 8-bit gray pixels (0 black, 255 white) without automatic value scaling.
+        member this.pixelGrid(p:position,pixelSize:float,pixels:int list list,?style:Style,?gap:float) =
+            this.pixelGrid(p,pixelSize,pixels,PixelColor.gray8,?style=style,?gap=gap)
+
+        /// Draws shared grid boundaries once, rather than one outline per cell.
+        member this.grid(s:Style,p:position,columns:int,rows:int,cellWidth:float,cellHeight:float) =
+            if columns<0 || rows<0 then invalidArg "columns" "Grid row and column counts must be nonnegative."
+            if cellWidth<=0. || cellHeight<=0. then invalidArg "cellWidth" "Grid cell dimensions must be positive."
+            this.checkDimensions(p,float columns*cellWidth,float rows*cellHeight)
+            if columns>0 && rows>0 then
+                for column in 0..columns do
+                    let startP = p.shift(float column*cellWidth,0.)
+                    this.line s startP (startP.shift(0.,float rows*cellHeight))
+                for row in 0..rows do
+                    let startP = p.shift(0.,float row*cellHeight)
+                    this.line s startP (startP.shift(float columns*cellWidth,0.))
+
+        /// Samples a parametric curve at equally spaced parameters, without changing the supplied coordinates.
+        member this.curve(s:Style,startParameter:float,endParameter:float,segments:int,point:float -> position,?id:string) =
+            if segments<1 then invalidArg "segments" "A sampled curve needs at least one segment."
+            if not (Double.IsFinite startParameter && Double.IsFinite endParameter && Double.IsFinite(endParameter-startParameter)) then
+                invalidArg "startParameter" "Curve parameter limits must be finite."
+            let points = [for i in 0..segments ->
+                            let t = if i=segments then endParameter else startParameter+(endParameter-startParameter)*(float i/float segments)
+                            let p = point t
+                            if not (Double.IsFinite p.x && Double.IsFinite p.y) then invalidArg "point" "Curve coordinates must be finite."
+                            p]
+            this.polyLine(s,points,?id=id)
 
         /// Records bounds or emits a line with a triangular arrowhead.
         member this.triangleArrow (s:Style) (lineWidth:float,arrowSize:float) (startP:position) (endP:position) =
