@@ -1465,6 +1465,30 @@ This produces one `path` element with `M 10 0 A 10 10 0 0 0 -10 0 L -9 0 Z`. Eac
 
 Bounds-based `html.fig` measures all segments automatically. Groups can translate the whole path or individual segments; callbacks receive endpoints in the group's local coordinates. Groups within a path translate command coordinates to retain a single path. Empty scopes emit nothing. If a callback throws, its path commands and bounds are discarded. Path scopes cannot nest on the same `figure`, and record-based `arc` and `line` calls require an active scope. Paths are not closed automatically. Existing style-based arc/line methods and command-list paths remain available.
 
+### Projecting three-dimensional shapes
+
+`figure.line3D`, `polygon3D`, and `circle3D` project 3D coordinates into figure coordinates using the same `Setting3D` as `gensvg.fs`. Coordinates are floating-point `(x,y,z)` tuples, and drawing attributes use the usual `Style`.
+
+```fsharp
+let projection =
+    { DirX=30.; DirY=150.; DirZ=90.
+      ScaleX=1.; ScaleY=1.; ScaleZ=1. }
+
+ctx.html.figFixed(position.Origin,400.,300.) <| fun f ->
+    let pen = Style[stroke.color "#2463ad";stroke.width 1.5;fill.color "none"]
+    f.group (200.,180.) <| fun () ->
+        f.line3D(pen,(0.,0.,0.),(80.,0.,0.),projection,id="x-axis")
+        f.polygon3D(pen,[(0.,0.,0.);(80.,0.,0.);(80.,50.,0.);(0.,50.,0.)],projection)
+        f.circle3D(pen,(40.,25.,30.),8.,projection)
+        f.circle3D(pen,(40.,25.,60.),12.,(0.,270.),projection,id="arc-3d")
+```
+
+`DirX`, `DirY`, and `DirZ` specify each projected axis direction in degrees. `ScaleX`, `ScaleY`, and `ScaleZ` specify axis scales; zero and negative scales are supported. Projection uses `X = Σ Scale_i * coordinate_i * cos(Dir_i)` and `Y = -Σ Scale_i * coordinate_i * sin(Dir_i)`. The 3D origin maps to figure coordinate `(0,0)`. Position the drawing with `group`, as above. Bounds-based `html.fig` measures the projected shapes automatically.
+
+`polygon3D` draws a closed polygon. It accepts a list of vertex tuples or three equally sized coordinate lists through `f.polygon3D(style,(xs,ys,zs),projection)`. Like the reference implementation, `circle3D` projects the center and retains the radius as a figure-coordinate length. Its arc overload accepts a start/end angle pair in degrees and always draws counterclockwise. The 2D `figure.arc` method uses radians. Coordinates, projection settings, and projected results must be finite.
+
+Curried forms are also available: `f.line3D style projection startPoint endPoint`, `f.polygon3D style projection vertices`, and `f.circle3D style projection center radius`. Tuple-form methods accept an optional `id`.
+
 ### External assets and safe input handling
 
 Generated HTML does not reference external CDNs by default. To use MathJax or a font stylesheet, specify a relative URL to a deployed file or an explicitly chosen HTTPS URL. Aqualis does not bundle or download these external assets.

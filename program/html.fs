@@ -1389,6 +1389,50 @@ namespace Aqualis
         member this.arc (s:Style) = fun (center:position) (radius:float) (startAngle:float,endAngle:float) ->
             this.arc(s,center,radius,startAngle,endAngle)
 
+        /// Projects a 3D line using Setting3D (degrees), then draws it in figure coordinates.
+        /// The 3D origin maps to (0,0); use group to position the projected drawing.
+        member this.line3D(s:Style,startP:float*float*float,endP:float*float*float,p3D:Setting3D,?id:string) =
+            let project = SvgProjection3D.projector p3D >> position
+            let first,last = project startP,project endP
+            this.line(s,first,last,?id=id)
+
+        /// Curried form of line3D, with projection settings before the endpoints.
+        member this.line3D(s:Style) = fun (p3D:Setting3D) (startP:float*float*float) (endP:float*float*float) ->
+            this.line3D(s,startP,endP,p3D)
+
+        /// Projects 3D vertices and draws a closed polygon with optional ID.
+        member this.polygon3D(s:Style,vertices:(float*float*float) list,p3D:Setting3D,?id:string) =
+            let project = SvgProjection3D.projector p3D >> position
+            let points = vertices |> List.map project
+            this.polygon(s,points,?id=id)
+
+        /// Projects separate coordinate lists, as accepted by svgfilemaker.polygon3D.
+        member this.polygon3D(s:Style,coordinates:float list*float list*float list,p3D:Setting3D,?id:string) =
+            let xs,ys,zs = coordinates
+            if xs.Length<>ys.Length || xs.Length<>zs.Length then
+                invalidArg "coordinates" "The three polygon coordinate lists must have equal lengths."
+            this.polygon3D(s,List.zip3 xs ys zs,p3D,?id=id)
+
+        /// Curried form of polygon3D, with projection settings before the vertices.
+        member this.polygon3D(s:Style) = fun (p3D:Setting3D) (vertices:(float*float*float) list) ->
+            this.polygon3D(s,vertices,p3D)
+
+        /// Projects a circle's center; its radius remains a figure-coordinate length, as in gensvg.circle3D.
+        member this.circle3D(s:Style,center:float*float*float,radius:float,p3D:Setting3D,?id:string) =
+            let projected = SvgProjection3D.projector p3D center |> position
+            this.circle(s,projected,radius,?id=id)
+
+        /// Projects an arc's center; start/end angles are degrees, matching gensvg.circle3D.
+        /// The arc runs counterclockwise and its radius remains a figure-coordinate length.
+        member this.circle3D(s:Style,center:float*float*float,radius:float,angles:float*float,p3D:Setting3D,?id:string) =
+            let projected = SvgProjection3D.projector p3D center |> position
+            let first,last = angles
+            this.arc(s,projected,radius,first/180.*Math.PI,last/180.*Math.PI,?id=id)
+
+        /// Curried form of circle3D, with projection settings before the center and radius.
+        member this.circle3D(s:Style) = fun (p3D:Setting3D) (center:float*float*float) (radius:float) ->
+            this.circle3D(s,center,radius,p3D)
+
         /// Draws a rectangular tile array. The first list is the top row, and columns run left to right.
         /// color maps each value to a CSS fill; style supplies borders or opacity. gap defaults to zero.
         member this.pixelGrid(p:position,pixelSize:float,pixels:'T list list,color:'T -> string,?style:Style,?gap:float) =

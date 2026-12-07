@@ -1452,6 +1452,30 @@ ctx.html.figFixed(position.Origin,60.,40.,viewBox=(-20.,-20.,60.,40.)) <| fun f 
 
 `html.fig`では全区間の範囲を自動計測する。`group`はパス全体にも個々の区間にも適用でき、コールバックには各グループの局所座標の端点が渡る。パス内のグループ移動はコマンドの座標に反映され、一つのパスを維持する。空のパスは何も出力しない。コールバックが例外で終了した場合は、そのパスのコマンドと範囲を破棄する。同じ`figure`で`path`スコープを入れ子にはできず、レコード形式の`arc`・`line`はこのスコープ内で使う。パスは自動で閉じない。既存のスタイル指定付き`arc`・`line`や、コマンドリストを渡す`path`も引き続き利用できる。
 
+### 3D座標を投影した図形
+
+`figure.line3D`、`polygon3D`、`circle3D`は、`gensvg.fs`と同じ`Setting3D`を使い、3D座標を2Dの図内座標に投影する。座標は`(x,y,z)`の実数タプル、描画スタイルは他の`figure`メソッドと同じ`Style`で指定する。
+
+```fsharp
+let projection =
+    { DirX=30.; DirY=150.; DirZ=90.
+      ScaleX=1.; ScaleY=1.; ScaleZ=1. }
+
+ctx.html.figFixed(position.Origin,400.,300.) <| fun f ->
+    let pen = Style[stroke.color "#2463ad";stroke.width 1.5;fill.color "none"]
+    f.group (200.,180.) <| fun () ->
+        f.line3D(pen,(0.,0.,0.),(80.,0.,0.),projection,id="x-axis")
+        f.polygon3D(pen,[(0.,0.,0.);(80.,0.,0.);(80.,50.,0.);(0.,50.,0.)],projection)
+        f.circle3D(pen,(40.,25.,30.),8.,projection)
+        f.circle3D(pen,(40.,25.,60.),12.,(0.,270.),projection,id="arc-3d")
+```
+
+`DirX`・`DirY`・`DirZ`は、投影後の各軸の方向を度数法で指定する。`ScaleX`・`ScaleY`・`ScaleZ`は各軸の倍率で、負値や0も指定できる。投影座標は`X = Σ Scale_i * coordinate_i * cos(Dir_i)`、`Y = -Σ Scale_i * coordinate_i * sin(Dir_i)`。3D原点は図内の`(0,0)`に対応する。図を配置するには上の例のように`group`を使う。`html.fig`では投影後の図形の範囲を自動計測する。
+
+`polygon3D`は閉じた多角形を描く。頂点タプルのリストのほか、`f.polygon3D(style,(xs,ys,zs),projection)`の形式で長さの等しい3本の座標リストも渡せる。`circle3D`は参考元と同様、中心座標を投影し、半径は図内座標の長さとしてそのまま使う。角度ペアを渡す円弧版も度数法で、常に反時計回りに描く。2Dの`figure.arc`の角度はラジアンなので区別する。座標・投影設定・投影結果には有限値を指定する。
+
+カリー化形式の`f.line3D style projection startPoint endPoint`、`f.polygon3D style projection vertices`、`f.circle3D style projection center radius`も利用できる。タプル形式では任意の`id`を指定できる。
+
 ### 外部アセットと安全な入力処理
 
 生成HTMLは標準では外部CDNを参照しない。MathJaxまたはフォントを使う場合は、配置済みのファイルへの相対URLか、明示的に選んだHTTPS URLを指定する。Aqualisはこれらの外部アセットを同梱・ダウンロードしない。

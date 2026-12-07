@@ -21,9 +21,6 @@ type TextAnchor =
     |Center
     |Right
 
-/// Projection angles in degrees and axis scales for drawing three-dimensional geometry.
-type Setting3D = {DirX:double; DirY:double; DirZ:double; ScaleX:double; ScaleY:double; ScaleZ:double;}
-
 /// Generates SVG markup through the supplied expression writer.
 type ContextGenSvg internal (context:Aqualis) =
     /// Writes the XML declaration and opening SVG element with the requested view box.
