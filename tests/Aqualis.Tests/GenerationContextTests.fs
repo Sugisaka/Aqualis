@@ -289,7 +289,7 @@ module GenerationContextTests =
     let ``Public version matches the assembly version`` () =
         let assemblyVersion = typeof<Aqualis>.Assembly.GetName().Version
 
-        Assert.Equal("188.1.4", Aqualis.Version)
+        Assert.Equal("188.1.5", Aqualis.Version)
         Assert.Equal(Aqualis.Version, assemblyVersion.ToString(3))
 
     [<Theory>]
