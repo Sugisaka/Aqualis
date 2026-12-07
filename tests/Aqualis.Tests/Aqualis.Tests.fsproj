@@ -60,6 +60,7 @@
     <Compile Include="WebGenerationStateTests.fs" />
     <Compile Include="FigureGroupTests.fs" />
     <Compile Include="FigureDrawingTests.fs" />
+    <Compile Include="FigurePathTests.fs" />
     <Compile Include="PixelGridTests.fs" />
     <Compile Include="SecurityGenerationTests.fs" />
     <Compile Include="TypedWebApiTests.fs" />

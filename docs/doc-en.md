@@ -1428,6 +1428,7 @@ ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
     f.rect(pen,position(10.25,20.5),45.5,30.25,id="frame")
     f.ellipse(pen,position(120.,70.),20.5,35.25,id="oval")
     f.circle(pen,position(180.,70.),12.5)
+    f.arc(pen,position(180.,140.),30.,0.,3.*System.Math.PI/2.,id="circular-arc")
     f.line(pen,position(10.,10.),position(40.,20.),id="ray")
     f.polygon(pen,[position(200.,10.);position(220.,30.);position(180.,30.)],id="triangle")
     f.polyline(pen,[position(10.,100.);position(30.,120.);position(60.,105.)],id="wave")
@@ -1438,9 +1439,31 @@ ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
     f.path(Style[{Key="visibility";Value="hidden"}],[],id="animated-arc")
 ```
 
+`arc(style,center,radius,startAngle,endAngle,?id)` draws a circular arc from its center, radius, and endpoint angles using SVG `A` commands, always counterclockwise. Angles are radians: 0 points right and π/2 points up. Figure coordinates still increase rightward and downward; points on the circle are `(center.x+radius*cos θ,center.y-radius*sin θ)`. An end angle below the start angle wraps through zero counterclockwise. Angle differences wrap modulo 2π: equal angles draw no arc, while a nonzero whole number of turns draws one circle using two `A` commands. The path stays open; the supplied style controls fill and stroke. The radius must be finite and nonnegative, and angles and their difference must be finite. The curried form `f.arc style center radius (startAngle,endAngle)` is also available. Bounds are measured automatically in `html.fig`, so no explicit `bounds` are needed. Groups and `figFixed` are supported.
+
 `grid` draws each shared cell boundary once. `curve` samples an evenly divided parameter interval, including both endpoints, using a function that returns drawing coordinates. It does not flip axes or rescale coordinates. Use `stroke.dasharrayFloat [3.5;2.25]` for fractional dash lengths.
 
 `SvgPathCommand` provides absolute `MoveTo`, `LineTo`, `CubicTo`, `QuadraticTo`, `ArcTo`, and `Close` commands. An empty list creates an empty path element for animation. For nonempty paths in bounds-based `html.fig`, supply `bounds={Left=...;Top=...;Right=...;Bottom=...}` enclosing the entire path in local coordinates. Bounds are unnecessary in `figFixed`.
+
+### Connected paths with records and callbacks
+
+Inside `f.path (strokeColor,fillColor) code`, record-based arcs and lines append segments to one SVG path. Open `Aqualis.FigurePath` to use the following syntax. `FigurePath.Arc` and `FigurePath.Line` are separate from the existing animated `Aqualis.Arc` and `Aqualis.Line` types.
+
+```fsharp
+open Aqualis.FigurePath
+
+ctx.html.figFixed(position.Origin,60.,40.,viewBox=(-20.,-20.,60.,40.)) <| fun f ->
+    f.path ("#231815","none") <| fun () ->
+        f.arc {Center=position(0.,0.);Radius=D 10.;StartAngle=D 0.;EndAngle=asm.pi} <| fun (p1,p2) ->
+            f.line {StartPoint=p2;EndPoint=p2+position(1.,0.)} <| fun (q1,q2) ->
+                f.close()
+```
+
+This produces one `path` element with `M 10 0 A 10 10 0 0 0 -10 0 L -9 0 Z`. Each callback receives the start and end of its own segment as a `position * position` tuple. The next segment's start coordinates must equal the current endpoint; using `p2` directly preserves the connection. Arcs always run counterclockwise, and angles are radians. Centers use `position`; radius and angle values are `double0` expressions that must simplify to finite constants. Runtime variable expressions are unsupported.
+
+`f.close()` joins the current endpoint to the path's original starting point using SVG `Z`. The current point then becomes that starting point, so any further segment must start there. Closing an empty path or repeating `close()` without adding a segment has no effect. Calls outside an `f.path` scope are rejected.
+
+Bounds-based `html.fig` measures all segments automatically. Groups can translate the whole path or individual segments; callbacks receive endpoints in the group's local coordinates. Groups within a path translate command coordinates to retain a single path. Empty scopes emit nothing. If a callback throws, its path commands and bounds are discarded. Path scopes cannot nest on the same `figure`, and record-based `arc` and `line` calls require an active scope. Paths are not closed automatically. Existing style-based arc/line methods and command-list paths remain available.
 
 ### External assets and safe input handling
 

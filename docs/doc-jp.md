@@ -1415,6 +1415,7 @@ ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
     f.rect(pen,position(10.25,20.5),45.5,30.25,id="frame")
     f.ellipse(pen,position(120.,70.),20.5,35.25,id="oval")
     f.circle(pen,position(180.,70.),12.5)
+    f.arc(pen,position(180.,140.),30.,0.,3.*System.Math.PI/2.,id="circular-arc")
     f.line(pen,position(10.,10.),position(40.,20.),id="ray")
     f.polygon(pen,[position(200.,10.);position(220.,30.);position(180.,30.)],id="triangle")
     f.polyline(pen,[position(10.,100.);position(30.,120.);position(60.,105.)],id="wave")
@@ -1425,9 +1426,31 @@ ctx.html.figFixed(position(40.,80.),900.,650.) <| fun f ->
     f.path(Style[{Key="visibility";Value="hidden"}],[],id="animated-arc")
 ```
 
+`arc(style,center,radius,startAngle,endAngle,?id)`は、中心座標・半径・開始角・終了角から、常に反時計回りの円弧をSVGの`A`コマンドで描く。角度はラジアンで、右方向が0、上方向がπ/2。図形の座標は右向き・下向きが正のままで、円周上の点は`(center.x+radius*cos θ,center.y-radius*sin θ)`となる。終了角が開始角より小さい場合も、0をまたいで反時計回りに進む。角度差は2πを法として扱い、同じ角度なら円弧を描かず、0でない2πの整数倍なら二つの`A`コマンドで円を一周描く。パスは閉じず、塗りと線は指定したスタイルに従う。半径は有限の非負値、角度とその差は有限値を指定する。`f.arc style center radius (startAngle,endAngle)`形式も使える。`html.fig`では円弧の範囲を自動計測するため、`bounds`の指定は不要。`group`と`figFixed`にも対応する。
+
 `grid`はセル境界を共有し、一つの境界線を一回だけ描く。`curve`は始点・終点を含めて指定区間を等分し、座標を返す関数から折れ線を作る。自動的な軸の反転や拡大縮小は行わない。小数の破線間隔には`stroke.dasharrayFloat [3.5;2.25]`を使う。
 
 `SvgPathCommand`は絶対座標の`MoveTo`、`LineTo`、`CubicTo`、`QuadraticTo`、`ArcTo`、`Close`を持つ。空リストはアニメーション用の空のpath要素になる。範囲計測型の`html.fig`で空でないパスを描く場合は、`bounds={Left=...;Top=...;Right=...;Bottom=...}`でパス全体を含む局所座標の矩形を渡す。`figFixed`では不要。
+
+### レコードとラムダ式による連結パス
+
+`f.path (strokeColor,fillColor) code`の中では、円弧や直線をレコードで指定して、一つのSVGパスへ順に追加できる。`open Aqualis.FigurePath`を指定すると、次の形式で呼び出せる。`FigurePath.Arc`と`FigurePath.Line`は、既存のアニメーション用の`Aqualis.Arc`・`Aqualis.Line`とは別の型。
+
+```fsharp
+open Aqualis.FigurePath
+
+ctx.html.figFixed(position.Origin,60.,40.,viewBox=(-20.,-20.,60.,40.)) <| fun f ->
+    f.path ("#231815","none") <| fun () ->
+        f.arc {Center=position(0.,0.);Radius=D 10.;StartAngle=D 0.;EndAngle=asm.pi} <| fun (p1,p2) ->
+            f.line {StartPoint=p2;EndPoint=p2+position(1.,0.)} <| fun (q1,q2) ->
+                f.close()
+```
+
+この例は`M 10 0 A 10 10 0 0 0 -10 0 L -9 0 Z`を一つの`path`要素として出力する。各コールバックの引数は、そのメソッド自身が追加した図形の始点と終点で、型は`position * position`。後続の図形の始点は、現在の終点と座標値が一致している必要がある。始点を`p2`から求めると、そのまま接続できる。円弧は常に反時計回りで、角度はラジアン。中心座標には`position`を使い、半径・角度の`double0`式は有限の定数に簡約できる必要がある。実行時変数を含む式には対応しない。
+
+`f.close()`は、現在の終点とパスの最初の始点をSVGの`Z`コマンドでつないで閉じる。閉じた後の現在点はその始点になるため、さらに区間を追加する場合は、その点から開始する。空のパスでの呼び出しや、区間を追加せずに繰り返す`close()`は何もしない。`f.path`スコープの外では呼び出せない。
+
+`html.fig`では全区間の範囲を自動計測する。`group`はパス全体にも個々の区間にも適用でき、コールバックには各グループの局所座標の端点が渡る。パス内のグループ移動はコマンドの座標に反映され、一つのパスを維持する。空のパスは何も出力しない。コールバックが例外で終了した場合は、そのパスのコマンドと範囲を破棄する。同じ`figure`で`path`スコープを入れ子にはできず、レコード形式の`arc`・`line`はこのスコープ内で使う。パスは自動で閉じない。既存のスタイル指定付き`arc`・`line`や、コマンドリストを渡す`path`も引き続き利用できる。
 
 ### 外部アセットと安全な入力処理
 

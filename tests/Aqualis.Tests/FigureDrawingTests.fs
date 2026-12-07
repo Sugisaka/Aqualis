@@ -95,6 +95,106 @@ module FigureDrawingTests =
         Assert.Equal(200.,f.Ymin)
         Assert.Equal(220.,f.Ymax)
 
+    [<Theory>]
+    [<InlineData(0.,0.5,"M 120.5 70.25 A 20.5 20.5 0 0 0 100 49.75")>]
+    [<InlineData(0.,1.,"M 120.5 70.25 A 20.5 20.5 0 0 0 79.5 70.25")>]
+    [<InlineData(0.,1.5,"M 120.5 70.25 A 20.5 20.5 0 1 0 100 90.75")>]
+    [<InlineData(1.5,0.,"M 100 90.75 A 20.5 20.5 0 0 0 120.5 70.25")>]
+    [<InlineData(0.5,0.,"M 100 49.75 A 20.5 20.5 0 1 0 120.5 70.25")>]
+    [<InlineData(-0.5,0.,"M 100 90.75 A 20.5 20.5 0 0 0 120.5 70.25")>]
+    let ``arcs use counterclockwise A commands for short long and wrapped angles`` startPi endPi expected =
+        let pen = Style[stroke.color "#231815";fill.color "#fff"]
+        let document = render <| fun f ->
+            f.arc(pen,position(100.,70.25),20.5,startPi*Math.PI,endPi*Math.PI,id="circular-arc")
+        let path = shapes "path" document |> Array.exactlyOne
+        Assert.Equal(expected,attribute "d" path)
+        Assert.Equal("circular-arc",attribute "id" path)
+        Assert.Equal(pen.code0,attribute "style" path)
+
+    [<Theory>]
+    [<InlineData(2.)>]
+    [<InlineData(-2.)>]
+    [<InlineData(4.)>]
+    let ``whole turns use two counterclockwise arcs with coincident endpoints`` endPi =
+        let document = render <| fun f ->
+            f.arc Style.blank (position(100.,70.)) 20. (0.,endPi*Math.PI)
+        let path = shapes "path" document |> Array.exactlyOne
+        Assert.Equal("M 120 70 A 20 20 0 0 0 80 70 A 20 20 0 0 0 120 70",attribute "d" path)
+
+    [<Fact>]
+    let ``equal arc angles emit only a move and zero radius is supported`` () =
+        let document = render <| fun f ->
+            f.arc(Style.blank,position(100.,70.),20.,0.,0.)
+            f.arc(Style.blank,position(100.,70.),0.,0.,Math.PI)
+        let paths = shapes "path" document
+        Assert.Equal("M 120 70",attribute "d" paths.[0])
+        Assert.Equal("M 100 70 A 0 0 0 0 0 100 70",attribute "d" paths.[1])
+
+    [<Theory>]
+    [<InlineData(0.,0.5,100.,49.5,120.5,70.)>]
+    [<InlineData(0.,1.5,79.5,49.5,120.5,90.5)>]
+    [<InlineData(1.5,0.,100.,70.,120.5,90.5)>]
+    [<InlineData(0.,2.,79.5,49.5,120.5,90.5)>]
+    [<InlineData(0.,0.,120.5,70.,120.5,70.)>]
+    let ``arc measurement includes only visited extrema and composes group translations`` startPi endPi left top right bottom =
+        let f = figure(fun _ -> ())
+        f.group (30.,-10.) <| fun () ->
+            f.group (-5.,2.) <| fun () ->
+                f.arc(Style.blank,position(100.,70.),20.5,startPi*Math.PI,endPi*Math.PI)
+        Assert.Equal(left+25.,f.Xmin,10)
+        Assert.Equal(top-8.,f.Ymin,10)
+        Assert.Equal(right+25.,f.Xmax,10)
+        Assert.Equal(bottom-8.,f.Ymax,10)
+
+    [<Fact>]
+    let ``measured arcs emit translated coordinates inside the measured viewport`` () =
+        use output = new TemporaryDirectory()
+        use context = new Aqualis(Some output.Path,Some "arc.svg",HTML)
+        context.html.fig position.Origin <| fun (f,_) ->
+            f.group (30.,-10.) <| fun () ->
+                f.arc(Style.blank,position(100.,70.),20.,0.,Math.PI/2.)
+        context.close()
+        let document = XDocument.Load(Path.Combine(output.Path,"arc.svg"))
+        Assert.Equal("0 0 40 40",attribute "viewBox" document.Root)
+        let path = shapes "path" document |> Array.exactlyOne
+        Assert.Equal("M 0 40 A 20 20 0 0 0 -20 20",attribute "d" path)
+        Assert.Equal("translate(30,-10)",attribute "transform" path.Parent)
+
+    [<Fact>]
+    let ``arc coordinates use invariant decimals and noncardinal endpoints`` () =
+        let previous = CultureInfo.CurrentCulture
+        try
+            CultureInfo.CurrentCulture <- CultureInfo "fr-FR"
+            let document = render <| fun f ->
+                f.arc(Style.blank,position(100.25,70.5),20.5,Math.PI/6.,Math.PI/3.)
+            let data = attribute "d" (shapes "path" document |> Array.exactlyOne)
+            let tokens = data.Split(' ')
+            let number i = Double.Parse(tokens.[i],CultureInfo.InvariantCulture)
+            Assert.Equal(100.25+20.5*cos(Math.PI/6.),number 1,10)
+            Assert.Equal(70.5-20.5*sin(Math.PI/6.),number 2,10)
+            Assert.Equal(100.25+20.5*cos(Math.PI/3.),number 9,10)
+            Assert.Equal(70.5-20.5*sin(Math.PI/3.),number 10,10)
+            Assert.Equal("20.5",tokens.[4])
+        finally
+            CultureInfo.CurrentCulture <- previous
+
+    [<Theory>]
+    [<InlineData(Double.NaN,0.,20.,0.,1.)>]
+    [<InlineData(0.,Double.PositiveInfinity,20.,0.,1.)>]
+    [<InlineData(0.,0.,-1.,0.,1.)>]
+    [<InlineData(0.,0.,Double.PositiveInfinity,0.,1.)>]
+    [<InlineData(0.,0.,20.,Double.NaN,1.)>]
+    [<InlineData(0.,0.,20.,0.,Double.NegativeInfinity)>]
+    let ``invalid arc inputs neither write output nor change bounds`` (x:float) (y:float) radius startAngle endAngle =
+        let written = ResizeArray<_>()
+        let f = figure(written.Add)
+        Assert.Throws<ArgumentException>(fun () -> f.arc(Style.blank,position(x,y),radius,startAngle,endAngle)) |> ignore
+        Assert.Equal(0.,f.Xmin)
+        Assert.Equal(0.,f.Xmax)
+        f.setWriteMode() |> ignore
+        Assert.Throws<ArgumentException>(fun () -> f.arc(Style.blank,position(x,y),radius,startAngle,endAngle)) |> ignore
+        Assert.Empty(written)
+
     [<Fact>]
     let ``grid shares boundaries and curve samples include both endpoints`` () =
         let mutable evaluations = 0

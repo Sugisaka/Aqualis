@@ -52,6 +52,7 @@
     <Compile Include="eval\diff.fs" />
     <Compile Include="num\num0.fs" />
     <Compile Include="num\num0Const.fs" />
+    <Compile Include="program\figurePath.fs" />
     <Compile Include="num\ch.fs" />
     <Compile Include="num\asm.fs" />
     <Compile Include="num\br.fs" />

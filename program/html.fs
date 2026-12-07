@@ -329,6 +329,59 @@ namespace Aqualis
         | ArcTo of radiusX:float * radiusY:float * rotation:float * largeArc:bool * sweep:bool * endpoint:position
         | Close
 
+    /// Shared geometry for standalone circular arcs and connected path segments.
+    module internal SvgArcGeometry =
+        let create (center:position) radius startAngle endAngle =
+            if not (List.forall Double.IsFinite [center.x;center.y;radius;center.x-radius;center.x+radius;center.y-radius;center.y+radius]) || radius<0. then
+                invalidArg "radius" "Circle coordinates and bounds must be finite, and the radius must be nonnegative."
+            let difference = endAngle-startAngle
+            if not (Double.IsFinite startAngle && Double.IsFinite endAngle && Double.IsFinite difference) then
+                invalidArg "endAngle" "Arc angles and their difference must be finite."
+            let turn = 2.*Math.PI
+            let normalize angle =
+                let remainder = angle % turn
+                if remainder<0. then remainder+turn else remainder
+            let start = normalize startAngle
+            let span = normalize difference
+            let fullCircle = span=0. && difference<>0.
+            let point angle =
+                let angle = normalize angle
+                let dx,dy =
+                    if angle=0. then 1.,0.
+                    elif angle=Math.PI/2. then 0.,-1.
+                    elif angle=Math.PI then -1.,0.
+                    elif angle=3.*Math.PI/2. then 0.,1.
+                    else cos angle,-sin angle
+                position(center.x+radius*dx,center.y+radius*dy)
+            let first = point start
+            let last = if span=0. then first else point endAngle
+            let arc large endpoint = SvgPathCommand.ArcTo(radius,radius,0.,large,false,endpoint)
+            let commands =
+                [ yield SvgPathCommand.MoveTo first
+                  if fullCircle then
+                      yield arc false (point(start+Math.PI))
+                      yield arc false first
+                  elif span>0. then
+                      yield arc (span>Math.PI) last ]
+            let points =
+                [ yield first
+                  yield last
+                  for angle in [0.;Math.PI/2.;Math.PI;3.*Math.PI/2.] do
+                      if fullCircle || normalize(angle-start)<=span then yield point angle ]
+            let bounds =
+                { Left=points |> List.minBy(fun p -> p.x) |> fun p -> p.x
+                  Top=points |> List.minBy(fun p -> p.y) |> fun p -> p.y
+                  Right=points |> List.maxBy(fun p -> p.x) |> fun p -> p.x
+                  Bottom=points |> List.maxBy(fun p -> p.y) |> fun p -> p.y }
+            first,last,commands,bounds
+
+    /// Commands and local bounds collected until a connected path callback completes.
+    type internal FigurePathState =
+        { Commands: ResizeArray<SvgPathCommand>
+          Translation: position
+          mutable Endpoint: position option
+          mutable Bounds: Anchor option }
+
     /// Explicit pixel-value to CSS-color mappings; no automatic normalization is applied.
     [<RequireQualifiedAccess>]
     module PixelColor =
@@ -1006,6 +1059,7 @@ namespace Aqualis
         let mutable writeMode = false
         let mutable fixedCoordinates = false
         let mutable translation = position.Origin
+        let mutable pathScope:FigurePathState option = None
         let mutable writeGroup:((string * list<Atr>) -> (unit -> unit) -> unit) option = None
         /// Creates a figure with both primitive and enclosing-element writers.
         new(writeTag:(string * list<Atr>) -> unit,writeGroup:(string * list<Atr>) -> (unit -> unit) -> unit) as this =
@@ -1081,7 +1135,7 @@ namespace Aqualis
             let previous = translation
             translation <- translation + position(dx,dy)
             try
-                if writeMode then
+                if writeMode && pathScope.IsNone then
                     match writeGroup with
                     | Some write ->
                         write ("g",[Atr("transform","translate("+InvariantFormat.number dx+","+InvariantFormat.number dy+")")]) code
@@ -1247,6 +1301,93 @@ namespace Aqualis
                     this.updateRange(position(b.Right,b.Bottom))
                 | None when commands.IsEmpty -> ()
                 | None -> invalidArg "bounds" "Use html.figFixed or supply bounds for a nonempty path in html.fig."
+
+        /// Collects connected record-based arc/line segments and emits one SVG path.
+        /// Nested path scopes are rejected. An empty callback emits no path.
+        member this.path(strokeColor:string,fillColor:string) = fun (code:unit -> unit) ->
+            if pathScope.IsSome then invalidOp "A connected path scope cannot contain another path scope."
+            let s = Style[stroke.color strokeColor;fill.color fillColor]
+            s.atr.code |> ignore
+            let scope = {Commands=ResizeArray();Translation=translation;Endpoint=None;Bounds=None}
+            pathScope <- Some scope
+            try
+                code()
+                match scope.Bounds with
+                | Some bounds -> this.path(s,List.ofSeq scope.Commands,bounds=bounds)
+                | None -> ()
+            finally
+                pathScope <- None
+
+        member private _.requirePathScope() =
+            match pathScope with
+            | Some scope -> scope
+            | None -> invalidOp "Connected path operations require figure.path(strokeColor,fillColor)."
+
+        /// Closes the current connected path with SVG Z and resets its endpoint to the path's start.
+        /// Empty paths and repeated close calls have no effect. Requires an active path scope.
+        member this.close() =
+            let scope = this.requirePathScope()
+            match scope.Commands |> Seq.tryHead with
+            | Some (SvgPathCommand.MoveTo first) ->
+                match scope.Commands.[scope.Commands.Count-1] with
+                | SvgPathCommand.Close -> ()
+                | _ -> scope.Commands.Add SvgPathCommand.Close
+                scope.Endpoint <- Some first
+            | _ -> ()
+
+        member private this.appendPathSegment(first:position,last:position,commands:SvgPathCommand list,bounds:Anchor) =
+            let scope = this.requirePathScope()
+            // Groups inside the callback translate commands, without emitting enclosing SVG groups.
+            let offset = translation-scope.Translation
+            let shift (p:position) = p+offset
+            let first,last = shift first,shift last
+            let bounds =
+                {Left=bounds.Left+offset.x;Top=bounds.Top+offset.y
+                 Right=bounds.Right+offset.x;Bottom=bounds.Bottom+offset.y}
+            this.checkDimensions(position(bounds.Left,bounds.Top),bounds.Right-bounds.Left,bounds.Bottom-bounds.Top)
+            match scope.Endpoint with
+            | Some current when current.x<>first.x || current.y<>first.y ->
+                invalidArg "StartPoint" "A connected segment must begin at the preceding segment's endpoint."
+            | _ -> ()
+            let commands = commands |> List.map(function
+                | SvgPathCommand.LineTo p -> SvgPathCommand.LineTo(shift p)
+                | SvgPathCommand.ArcTo(rx,ry,rotation,large,sweep,p) -> SvgPathCommand.ArcTo(rx,ry,rotation,large,sweep,shift p)
+                | _ -> invalidOp "Only arc and line segments can be appended to a connected path.")
+            if scope.Endpoint.IsNone then scope.Commands.Add(SvgPathCommand.MoveTo first)
+            scope.Commands.AddRange commands
+            scope.Endpoint <- Some last
+            scope.Bounds <- Some(match scope.Bounds with
+                                 | None -> bounds
+                                 | Some previous ->
+                                     {Left=min previous.Left bounds.Left;Top=min previous.Top bounds.Top
+                                      Right=max previous.Right bounds.Right;Bottom=max previous.Bottom bounds.Bottom})
+
+        /// Appends numeric arc geometry for the record-based extension defined after numeric types.
+        member internal this.appendPathArc(center:position,radius:float,startAngle:float,endAngle:float) =
+            this.requirePathScope() |> ignore
+            let first,last,commands,bounds = SvgArcGeometry.create center radius startAngle endAngle
+            this.appendPathSegment(first,last,List.tail commands,bounds)
+            first,last
+
+        /// Appends numeric line geometry for the record-based extension defined after numeric types.
+        member internal this.appendPathLine(first:position,last:position) =
+            this.requirePathScope() |> ignore
+            this.checkDimensions(first,0.,0.)
+            this.checkDimensions(last,0.,0.)
+            let bounds = {Left=min first.x last.x;Top=min first.y last.y;Right=max first.x last.x;Bottom=max first.y last.y}
+            this.appendPathSegment(first,last,[SvgPathCommand.LineTo last],bounds)
+            first,last
+
+        /// Draws an open circular arc counterclockwise using SVG A commands, with an optional ID.
+        /// Angles are radians from the rightward axis; pi/2 points up in the figure's y-down coordinates.
+        /// Angles wrap modulo 2*pi. Equal angles draw no arc; a nonzero whole turn draws one full circle.
+        member this.arc(s:Style,center:position,radius:float,startAngle:float,endAngle:float,?id:string) =
+            let _,_,commands,bounds = SvgArcGeometry.create center radius startAngle endAngle
+            this.path(s,commands,?id=id,bounds=bounds)
+
+        /// Curried form of arc; angles are radians and the direction is always counterclockwise.
+        member this.arc (s:Style) = fun (center:position) (radius:float) (startAngle:float,endAngle:float) ->
+            this.arc(s,center,radius,startAngle,endAngle)
 
         /// Draws a rectangular tile array. The first list is the top row, and columns run left to right.
         /// color maps each value to a CSS fill; style supplies borders or opacity. gap defaults to zero.
