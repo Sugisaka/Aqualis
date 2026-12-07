@@ -1433,6 +1433,50 @@ namespace Aqualis
         member this.circle3D(s:Style) = fun (p3D:Setting3D) (center:float*float*float) (radius:float) ->
             this.circle3D(s,center,radius,p3D)
 
+        member private this.circle3DPlane(s:Style,center:float*float*float,radius:float,segments:int,p3D:Setting3D,offset:float -> float -> (float*float*float),id:string option) =
+            if segments<3 then invalidArg "segments" "A projected circle needs at least three segments."
+            let cx,cy,cz = center
+            if not (List.forall Double.IsFinite [cx;cy;cz;radius]) || radius<0. then
+                invalidArg "radius" "Circle coordinates must be finite, and the radius must be finite and nonnegative."
+            let project = SvgProjection3D.projector p3D >> position
+            let points =
+                [ for i in 1..segments do
+                      // Start at 2*pi/n, as in gensvg, and close through the polygon's last edge.
+                      let fraction = float i/float segments
+                      let c,t =
+                          if fraction=1. then 1.,0.
+                          elif fraction=0.25 then 0.,1.
+                          elif fraction=0.5 then -1.,0.
+                          elif fraction=0.75 then 0.,-1.
+                          else cos(2.*Math.PI*fraction),sin(2.*Math.PI*fraction)
+                      let dx,dy,dz = offset (radius*c) (radius*t)
+                      yield project(cx+dx,cy+dy,cz+dz) ]
+            this.polygon(s,points,?id=id)
+
+        /// Samples and projects a circle in the XY plane into a closed polygon (segments >= 3).
+        member this.circle3Dxy(s:Style,center:float*float*float,radius:float,segments:int,p3D:Setting3D,?id:string) =
+            this.circle3DPlane(s,center,radius,segments,p3D,(fun a b -> a,b,0.),id)
+
+        /// Curried form of circle3Dxy; the final argument is the number of segments.
+        member this.circle3Dxy(s:Style) = fun (p3D:Setting3D) (center:float*float*float) (radius:float) (segments:int) ->
+            this.circle3Dxy(s,center,radius,segments,p3D)
+
+        /// Samples and projects a circle in the YZ plane into a closed polygon (segments >= 3).
+        member this.circle3Dyz(s:Style,center:float*float*float,radius:float,segments:int,p3D:Setting3D,?id:string) =
+            this.circle3DPlane(s,center,radius,segments,p3D,(fun a b -> 0.,a,b),id)
+
+        /// Curried form of circle3Dyz; the final argument is the number of segments.
+        member this.circle3Dyz(s:Style) = fun (p3D:Setting3D) (center:float*float*float) (radius:float) (segments:int) ->
+            this.circle3Dyz(s,center,radius,segments,p3D)
+
+        /// Samples and projects a circle in the ZX plane, using x=cx+r*cos(t), z=cz+r*sin(t), as in gensvg.
+        member this.circle3Dzx(s:Style,center:float*float*float,radius:float,segments:int,p3D:Setting3D,?id:string) =
+            this.circle3DPlane(s,center,radius,segments,p3D,(fun a b -> a,0.,b),id)
+
+        /// Curried form of circle3Dzx; the final argument is the number of segments.
+        member this.circle3Dzx(s:Style) = fun (p3D:Setting3D) (center:float*float*float) (radius:float) (segments:int) ->
+            this.circle3Dzx(s,center,radius,segments,p3D)
+
         /// Draws a rectangular tile array. The first list is the top row, and columns run left to right.
         /// color maps each value to a CSS fill; style supplies borders or opacity. gap defaults to zero.
         member this.pixelGrid(p:position,pixelSize:float,pixels:'T list list,color:'T -> string,?style:Style,?gap:float) =

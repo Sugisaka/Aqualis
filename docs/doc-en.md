@@ -1481,13 +1481,18 @@ ctx.html.figFixed(position.Origin,400.,300.) <| fun f ->
         f.polygon3D(pen,[(0.,0.,0.);(80.,0.,0.);(80.,50.,0.);(0.,50.,0.)],projection)
         f.circle3D(pen,(40.,25.,30.),8.,projection)
         f.circle3D(pen,(40.,25.,60.),12.,(0.,270.),projection,id="arc-3d")
+        f.circle3Dxy(pen,(40.,25.,0.),20.,64,projection,id="circle-xy")
+        f.circle3Dyz(pen,(40.,25.,0.),20.,64,projection,id="circle-yz")
+        f.circle3Dzx(pen,(40.,25.,0.),20.,64,projection,id="circle-zx")
 ```
 
 `DirX`, `DirY`, and `DirZ` specify each projected axis direction in degrees. `ScaleX`, `ScaleY`, and `ScaleZ` specify axis scales; zero and negative scales are supported. Projection uses `X = Σ Scale_i * coordinate_i * cos(Dir_i)` and `Y = -Σ Scale_i * coordinate_i * sin(Dir_i)`. The 3D origin maps to figure coordinate `(0,0)`. Position the drawing with `group`, as above. Bounds-based `html.fig` measures the projected shapes automatically.
 
 `polygon3D` draws a closed polygon. It accepts a list of vertex tuples or three equally sized coordinate lists through `f.polygon3D(style,(xs,ys,zs),projection)`. Like the reference implementation, `circle3D` projects the center and retains the radius as a figure-coordinate length. Its arc overload accepts a start/end angle pair in degrees and always draws counterclockwise. The 2D `figure.arc` method uses radians. Coordinates, projection settings, and projected results must be finite.
 
-Curried forms are also available: `f.line3D style projection startPoint endPoint`, `f.polygon3D style projection vertices`, and `f.circle3D style projection center radius`. Tuple-form methods accept an optional `id`.
+`circle3Dxy`, `circle3Dyz`, and `circle3Dzx` project points on circles in the XY, YZ, and ZX planes respectively. Call `f.circle3Dxy(style,center,radius,segments,projection,?id)`; the other two planes use the same arguments. `segments` must be at least 3; increasing it produces a smoother approximation. The radius must be finite and nonnegative. Sampling follows `gensvg`, starting at angle `2π/segments`: XY uses `(cx+r*cos θ,cy+r*sin θ,cz)`, YZ uses `(cx,cy+r*cos θ,cz+r*sin θ)`, and ZX uses `(cx+r*cos θ,cy,cz+r*sin θ)`. Output is a closed SVG polygon with `segments` vertices, appearing elliptical or as a line depending on the projection. Bounds include the projected vertices, and group translations are supported.
+
+Curried forms are also available: `f.line3D style projection startPoint endPoint`, `f.polygon3D style projection vertices`, `f.circle3D style projection center radius`, and `f.circle3Dxy style projection center radius segments` (likewise for `yz` and `zx`). Tuple-form methods accept an optional `id`.
 
 ### External assets and safe input handling
 

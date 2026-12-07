@@ -73,6 +73,91 @@ module Figure3DTests =
             close expectedArc.[i] (actualArc.[i]+(if List.contains i [0;1;7;8] then 100. else 0.))
         Assert.Equal("arc",attribute "id" arc)
 
+    let private planarCircle plane (f:figure) center radius segments projection =
+        match plane with
+        | "xy" -> f.circle3Dxy(pen,center,radius,segments,projection,id=plane)
+        | "yz" -> f.circle3Dyz(pen,center,radius,segments,projection,id=plane)
+        | "zx" -> f.circle3Dzx(pen,center,radius,segments,projection,id=plane)
+        | _ -> failwith "Unknown plane"
+
+    [<Theory>]
+    [<InlineData("xy",3)>]
+    [<InlineData("xy",12)>]
+    [<InlineData("yz",3)>]
+    [<InlineData("yz",12)>]
+    [<InlineData("zx",3)>]
+    [<InlineData("zx",12)>]
+    let ``planar circles match gensvg sampling and close the final edge`` plane segments =
+        use output = new TemporaryDirectory()
+        let originalPath = Path.Combine(output.Path,"original.svg")
+        svgfile.make originalPath (200.,200.) 1. <| fun svg ->
+            match plane with
+            | "xy" -> svg.circle3Dxy(first,3.75,segments,settings,color.fill.none,color.stroke.black 1.)
+            | "yz" -> svg.circle3Dyz(first,3.75,segments,settings,color.fill.none,color.stroke.black 1.)
+            | _ -> svg.circle3Dzx(first,3.75,segments,settings,color.fill.none,color.stroke.black 1.)
+        let original = XDocument.Load originalPath
+        let expected = attribute "d" (shapes "path" original |> Array.exactlyOne) |> numbers
+        let document = render true <| fun f ->
+            f.group (100.,100.) <| fun () -> planarCircle plane f first 3.75 segments settings
+        let polygon = shapes "polygon" document |> Array.exactlyOne
+        let actual = attribute "points" polygon |> numbers
+        Assert.Equal(2*(segments+1),expected.Length)
+        Assert.Equal(2*segments,actual.Length)
+        for i in 0..actual.Length-1 do close expected.[i] (actual.[i]+100.)
+        close expected.[0] expected.[expected.Length-2]
+        close expected.[1] expected.[expected.Length-1]
+        Assert.Equal(plane,attribute "id" polygon)
+        Assert.Equal(pen.code0,attribute "style" polygon)
+
+    [<Theory>]
+    [<InlineData("xy","0 0 28 32")>]
+    [<InlineData("yz","0 0 36 32")>]
+    [<InlineData("zx","0 0 36 20")>]
+    let ``planar circle bounds include projected vertices and group translations`` plane expectedViewBox =
+        let projection = {DirX=0.;DirY=90.;DirZ=0.;ScaleX=2.;ScaleY=3.;ScaleZ=4.}
+        let document = render false <| fun f ->
+            f.group (30.,-10.) <| fun () -> planarCircle plane f (1.,2.,3.) 2. 4 projection
+        Assert.Equal(expectedViewBox,attribute "viewBox" document.Root)
+        let polygon = shapes "polygon" document |> Array.exactlyOne
+        Assert.Equal("translate(30,-10)",attribute "transform" polygon.Parent)
+
+    [<Fact>]
+    let ``planar circles support curried calls and zero radius`` () =
+        let document = render true <| fun f ->
+            for plane in ["xy";"yz";"zx"] do planarCircle plane f first 3.75 16 settings
+            f.circle3Dxy pen settings first 3.75 16
+            f.circle3Dyz pen settings first 3.75 16
+            f.circle3Dzx pen settings first 3.75 16
+            f.circle3Dxy(pen,(1.,2.,3.),0.,3,settings)
+        let polygons = shapes "polygon" document
+        for i in 0..2 do Assert.Equal(attribute "points" polygons.[i],attribute "points" polygons.[i+3])
+        let collapsed = attribute "points" polygons.[6] |> numbers
+        Assert.Equal(6,collapsed.Length)
+        for i in [2;4] do
+            Assert.Equal(collapsed.[0],collapsed.[i])
+            Assert.Equal(collapsed.[1],collapsed.[i+1])
+
+    [<Fact>]
+    let ``invalid planar circles do not emit output or update bounds`` () =
+        let written = ResizeArray<_>()
+        let f = figure(written.Add)
+        let invalidCalls =
+            [ for plane in ["xy";"yz";"zx"] do
+                  for count in [-1;0;2] do yield fun () -> planarCircle plane f first 1. count settings
+                  yield fun () -> planarCircle plane f first -1. 4 settings
+                  yield fun () -> planarCircle plane f first Double.NaN 4 settings
+                  yield fun () -> planarCircle plane f (Double.PositiveInfinity,0.,0.) 1. 4 settings
+                  yield fun () -> planarCircle plane f first 1. 4 {settings with ScaleZ=Double.NaN}
+                  yield fun () -> planarCircle plane f first Double.MaxValue 4 {settings with ScaleX=4.;ScaleY=4.;ScaleZ=4.} ]
+        for call in invalidCalls do Assert.Throws<ArgumentException>(call) |> ignore
+        Assert.Equal(0.,f.Xmin)
+        Assert.Equal(0.,f.Xmax)
+        Assert.Equal(0.,f.Ymin)
+        Assert.Equal(0.,f.Ymax)
+        f.setWriteMode() |> ignore
+        for call in invalidCalls do Assert.Throws<ArgumentException>(call) |> ignore
+        Assert.Empty(written)
+
     [<Fact>]
     let ``3D primitives measure projected coordinates and compose outer groups`` () =
         let projection = {DirX=0.;DirY=90.;DirZ=0.;ScaleX=2.;ScaleY=3.;ScaleZ=4.}

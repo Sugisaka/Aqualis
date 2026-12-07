@@ -1468,13 +1468,18 @@ ctx.html.figFixed(position.Origin,400.,300.) <| fun f ->
         f.polygon3D(pen,[(0.,0.,0.);(80.,0.,0.);(80.,50.,0.);(0.,50.,0.)],projection)
         f.circle3D(pen,(40.,25.,30.),8.,projection)
         f.circle3D(pen,(40.,25.,60.),12.,(0.,270.),projection,id="arc-3d")
+        f.circle3Dxy(pen,(40.,25.,0.),20.,64,projection,id="circle-xy")
+        f.circle3Dyz(pen,(40.,25.,0.),20.,64,projection,id="circle-yz")
+        f.circle3Dzx(pen,(40.,25.,0.),20.,64,projection,id="circle-zx")
 ```
 
 `DirX`・`DirY`・`DirZ`は、投影後の各軸の方向を度数法で指定する。`ScaleX`・`ScaleY`・`ScaleZ`は各軸の倍率で、負値や0も指定できる。投影座標は`X = Σ Scale_i * coordinate_i * cos(Dir_i)`、`Y = -Σ Scale_i * coordinate_i * sin(Dir_i)`。3D原点は図内の`(0,0)`に対応する。図を配置するには上の例のように`group`を使う。`html.fig`では投影後の図形の範囲を自動計測する。
 
 `polygon3D`は閉じた多角形を描く。頂点タプルのリストのほか、`f.polygon3D(style,(xs,ys,zs),projection)`の形式で長さの等しい3本の座標リストも渡せる。`circle3D`は参考元と同様、中心座標を投影し、半径は図内座標の長さとしてそのまま使う。角度ペアを渡す円弧版も度数法で、常に反時計回りに描く。2Dの`figure.arc`の角度はラジアンなので区別する。座標・投影設定・投影結果には有限値を指定する。
 
-カリー化形式の`f.line3D style projection startPoint endPoint`、`f.polygon3D style projection vertices`、`f.circle3D style projection center radius`も利用できる。タプル形式では任意の`id`を指定できる。
+`circle3Dxy`・`circle3Dyz`・`circle3Dzx`は、それぞれXY・YZ・ZX平面上の円周の各点を投影する。`f.circle3Dxy(style,center,radius,segments,projection,?id)`の形式で指定し、他の2平面も同じ引数を使う。`segments`は3以上の分割数で、大きくするほど円に近い形になる。半径は有限の非負値。`gensvg`と同じく角度`2π/segments`から円周を等分し、XYは`(cx+r*cos θ,cy+r*sin θ,cz)`、YZは`(cx,cy+r*cos θ,cz+r*sin θ)`、ZXは`(cx+r*cos θ,cy,cz+r*sin θ)`の点を投影する。出力は`segments`頂点の閉じたSVG多角形で、投影設定に応じて楕円状や直線状になる。投影後の頂点から範囲を計測し、グループ移動にも対応する。
+
+カリー化形式の`f.line3D style projection startPoint endPoint`、`f.polygon3D style projection vertices`、`f.circle3D style projection center radius`、`f.circle3Dxy style projection center radius segments`（`yz`・`zx`も同様）も利用できる。タプル形式では任意の`id`を指定できる。
 
 ### 外部アセットと安全な入力処理
 
