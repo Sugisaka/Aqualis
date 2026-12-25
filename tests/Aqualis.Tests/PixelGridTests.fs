@@ -28,9 +28,9 @@ module PixelGridTests =
                 f.pixelGrid(position(1.5,2.25),2.5,[[0;128;255];[64;192;32]],gap=0.75)
         let tiles = rectangles document
         Assert.Equal(6,tiles.Length)
-        Assert.Equal<string array>([|"#000000";"#808080";"#FFFFFF";"#404040";"#C0C0C0";"#202020"|],Array.map tileFill tiles)
-        Assert.Equal<string array>([|"1.5";"4.75";"8";"1.5";"4.75";"8"|],Array.map(attribute "x") tiles)
-        Assert.Equal<string array>([|"2.25";"2.25";"2.25";"5.5";"5.5";"5.5"|],Array.map(attribute "y") tiles)
+        Assert.Equal<string>([|"#000000";"#808080";"#FFFFFF";"#404040";"#C0C0C0";"#202020"|],Array.map tileFill tiles)
+        Assert.Equal<string>([|"1.5";"4.75";"8";"1.5";"4.75";"8"|],Array.map(attribute "x") tiles)
+        Assert.Equal<string>([|"2.25";"2.25";"2.25";"5.5";"5.5";"5.5"|],Array.map(attribute "y") tiles)
         for tile in tiles do
             Assert.Equal("2.5",attribute "width" tile)
             Assert.Equal("2.5",attribute "height" tile)
@@ -42,7 +42,7 @@ module PixelGridTests =
             f.pixelGrid(position(30.,40.),12.,[[0;1];[1;0]],PixelColor.binary("none","#ff00ff"),
                         style=Style[stroke.color "#000000";stroke.width 1.25;fill.opacity 0.2])
         let tiles = rectangles document
-        Assert.Equal<string array>([|"none";"#ff00ff";"#ff00ff";"none"|],Array.map tileFill tiles)
+        Assert.Equal<string>([|"none";"#ff00ff";"#ff00ff";"none"|],Array.map tileFill tiles)
         for tile in tiles do
             Assert.Contains("stroke: #000000",attribute "style" tile)
             Assert.Contains("stroke-width: 1.25px",attribute "style" tile)
@@ -51,11 +51,11 @@ module PixelGridTests =
     [<Fact>]
     let ``custom values normalized gray and RGB colors require no image files`` () =
         let gray = render <| fun f -> f.pixelGrid(position.Origin,8.,[[0.;0.5;1.]],PixelColor.gray)
-        Assert.Equal<string array>([|"#000000";"#808080";"#FFFFFF"|],rectangles gray |> Array.map tileFill)
+        Assert.Equal<string>([|"#000000";"#808080";"#FFFFFF"|],rectangles gray |> Array.map tileFill)
         let rgb = render <| fun f -> f.pixelGrid(position.Origin,8.,[[(255,0,0);(0,128,255)]],PixelColor.rgb)
-        Assert.Equal<string array>([|"#FF0000";"#0080FF"|],rectangles rgb |> Array.map tileFill)
+        Assert.Equal<string>([|"#FF0000";"#0080FF"|],rectangles rgb |> Array.map tileFill)
         let custom = render <| fun f -> f.pixelGrid(position.Origin,8.,[["dark";"light"]],fun v -> if v="dark" then "#2463ad" else "#e7edf5")
-        Assert.Equal<string array>([|"#2463ad";"#e7edf5"|],rectangles custom |> Array.map tileFill)
+        Assert.Equal<string>([|"#2463ad";"#e7edf5"|],rectangles custom |> Array.map tileFill)
         Assert.Empty(rgb.Descendants() |> Seq.filter(fun e -> e.Name.LocalName="image"))
 
     [<Fact>]

@@ -107,7 +107,7 @@ module WebGenerationStateTests =
             File.ReadAllText(Path.Combine(output.Path, name + ".json"))
             |> JsonSerializer.Deserialize<Audio list>
         Assert.Equal<Audio list>([original; distinct], saved)
-        Assert.Equal<string array>(
+        Assert.Equal<string>(
             [|"同じ読み上げ"|],
             File.ReadAllLines(Path.Combine(output.Path, name + "_1.txt")))
 
@@ -126,7 +126,7 @@ module WebGenerationStateTests =
             File.ReadAllText(Path.Combine(directory, "speaker.json"))
             |> JsonSerializer.Deserialize<Audio list>
         Assert.Equal<Audio list>([audio], saved)
-        Assert.Equal<string array>(
+        Assert.Equal<string>(
             [|"読み上げ"|],
             File.ReadAllLines(Path.Combine(directory, "missing", "speaker_0.txt")))
 
