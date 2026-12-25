@@ -9,6 +9,38 @@ module ArraySizeGenerationTests =
     let private languages = [Fortran; C99; Python; JavaScript; PHP; LaTeX; HTML; HTMLSequenceDiagram; Numeric]
 
     [<Fact>]
+    let ``foreach nests the contiguous axis innermost for matrices and tensors`` () =
+        for language in [Fortran; C99; JavaScript; Python] do
+            use output = new TemporaryDirectory()
+            use context = new Aqualis(Some output.Path, Some "loops.txt", language)
+            let matrix = context.var.i2("grid", 3, 4)
+            let tensor = context.var.i3("volume", 3, 4, 2)
+            matrix.foreach ignore
+            matrix.Foreach ("colA", "colB") ignore
+            tensor.foreach ignore
+            tensor.Foreach ("dimA", "dimB", "dimC") ignore
+            let withExit = language = C99 || language = Fortran
+            if withExit then
+                matrix.foreach_exit ignore
+                matrix.Foreach_exit ("rowA", "rowB") ignore
+                tensor.foreach_exit ignore
+                tensor.Foreach_exit ("axisA", "axisB", "axisC") ignore
+            context.close()
+            let source = File.ReadAllText(Path.Combine(output.Path, "loops.txt"))
+            let order name =
+                System.Text.RegularExpressions.Regex.Matches(source, name + @"_size[\[(](\d+)")
+                |> Seq.map (fun m -> m.Groups[1].Value)
+                |> String.concat ""
+            let axes2,axes3 =
+                match language with
+                | Fortran -> "21","321"
+                | Python -> "01","012"
+                | _ -> "10","210"
+            let repeats = if withExit then 4 else 2
+            Assert.Equal(String.replicate repeats axes2, order "grid")
+            Assert.Equal(String.replicate repeats axes3, order "volume")
+
+    [<Fact>]
     let ``named array sizes preserve expressions rendering contexts and public API`` () =
         let generated =
             languages

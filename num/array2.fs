@@ -397,27 +397,29 @@ namespace Aqualis
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.foreach code =
-            c.iter.num this.size1 <| fun i ->
-                c.iter.num this.size2 <| fun j ->
-                    code(i,j)
+            ArrayTraversal.iter2 c.language
+                (c.iter.num this.size1)
+                (c.iter.num this.size2) code
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.Foreach (counterName1:string,counterName2:string) code =
-            c.iter.num (this.size1,counterName1) <| fun i ->
-                c.iter.num (this.size2,counterName2) <| fun j ->
-                    code(i,j)
+            ArrayTraversal.iter2 c.language
+                (c.iter.num (this.size1,counterName1))
+                (c.iter.num (this.size2,counterName2)) code
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.foreach_exit code =
-            c.iter.num_exit this.size1 <| fun (ext1,i) ->
-                c.iter.num_exit this.size2 <| fun (ext2,j) ->
-                    code(ext1,ext2,i,j)
+            ArrayTraversal.iter2 c.language
+                (c.iter.num_exit this.size1)
+                (c.iter.num_exit this.size2)
+                <| fun ((ext1,i),(ext2,j)) -> code(ext1,ext2,i,j)
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.Foreach_exit (counterName1:string,counterName2:string) code =
-            c.iter.num_exit (this.size1,counterName1) <| fun (ext1,i) ->
-                c.iter.num_exit (this.size2,counterName2) <| fun (ext2,j) ->
-                    code(ext1,ext2,i,j)
+            ArrayTraversal.iter2 c.language
+                (c.iter.num_exit (this.size1,counterName1))
+                (c.iter.num_exit (this.size2,counterName2))
+                <| fun ((ext1,i),(ext2,j)) -> code(ext1,ext2,i,j)
 
         /// Reports that operand arrays have incompatible dimensions.
         static member sizeMismatchError(x:base2,y:base2) =

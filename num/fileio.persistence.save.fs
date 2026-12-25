@@ -254,10 +254,7 @@ namespace Aqualis
                     w.b f.size1
                     w.b f.size2
                     //データ本体
-                    this.GenerationContext.iter.num f.size2 <| fun j ->
-                        this.GenerationContext.iter.num f.size1 <| fun i ->
-                            w.b f[i,j].re
-                            w.b f[i,j].im
+                    w.WriteComplexMatrix f
     
             ///<summary>3次元データをファイルに保存</summary>
             member this.save (f:int3,filename:exprString) =

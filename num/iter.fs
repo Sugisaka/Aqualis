@@ -6,6 +6,24 @@
 //
 namespace Aqualis
 
+    /// Nest axis loops in storage order while keeping the callback arguments in index order.
+    module internal ArrayTraversal =
+        let private firstIndexFastest = function
+            | Fortran | C99 | JavaScript -> true
+            | _ -> false // NumPy arrays and nested arrays use the last index first.
+
+        let iter2 language (axis1:('a -> unit) -> unit) (axis2:('a -> unit) -> unit) code =
+            if firstIndexFastest language then
+                axis2 (fun j -> axis1 (fun i -> code(i,j)))
+            else
+                axis1 (fun i -> axis2 (fun j -> code(i,j)))
+
+        let iter3 language (axis1:('a -> unit) -> unit) (axis2:('a -> unit) -> unit) (axis3:('a -> unit) -> unit) code =
+            if firstIndexFastest language then
+                axis3 (fun k -> axis2 (fun j -> axis1 (fun i -> code(i,j,k))))
+            else
+                axis1 (fun i -> axis2 (fun j -> axis3 (fun k -> code(i,j,k))))
+
     ///<summary>反復処理</summary>
     type ContextIter internal (c:Aqualis) =
         /// Emits an unbounded loop and passes its exit action and index to the callback.

@@ -1016,31 +1016,33 @@ namespace Aqualis
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.foreach code =
-            c.iter.num this.size1 <| fun i ->
-                c.iter.num this.size2 <| fun j ->
-                    c.iter.num this.size3 <| fun k ->
-                        code(i,j,k)
+            ArrayTraversal.iter3 c.language
+                (c.iter.num this.size1)
+                (c.iter.num this.size2)
+                (c.iter.num this.size3) code
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.Foreach (counterName1:string,counterName2:string,counterName3:string) code =
-            c.iter.num (this.size1,counterName1) <| fun i ->
-                c.iter.num (this.size2,counterName2) <| fun j ->
-                    c.iter.num (this.size3,counterName3) <| fun k ->
-                        code(i,j,k)
+            ArrayTraversal.iter3 c.language
+                (c.iter.num (this.size1,counterName1))
+                (c.iter.num (this.size2,counterName2))
+                (c.iter.num (this.size3,counterName3)) code
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.foreach_exit code =
-            c.iter.num_exit this.size1 <| fun (ext1,i) ->
-                c.iter.num_exit this.size2 <| fun (ext2,j) ->
-                    c.iter.num_exit this.size3 <| fun (ext3,k) ->
-                        code(ext1,ext2,ext3,i,j,k)
+            ArrayTraversal.iter3 c.language
+                (c.iter.num_exit this.size1)
+                (c.iter.num_exit this.size2)
+                (c.iter.num_exit this.size3)
+                <| fun ((ext1,i),(ext2,j),(ext3,k)) -> code(ext1,ext2,ext3,i,j,k)
 
         ///<summary>配列の全要素に対する処理</summary>
         member this.Foreach_exit (counterName1:string,counterName2:string,counterName3:string) code =
-            c.iter.num_exit (this.size1,counterName1) <| fun (ext1,i) ->
-                c.iter.num_exit (this.size2,counterName2) <| fun (ext2,j) ->
-                    c.iter.num_exit (this.size3,counterName3) <| fun (ext3,k) ->
-                        code(ext1,ext2,ext3,i,j,k)
+            ArrayTraversal.iter3 c.language
+                (c.iter.num_exit (this.size1,counterName1))
+                (c.iter.num_exit (this.size2,counterName2))
+                (c.iter.num_exit (this.size3,counterName3))
+                <| fun ((ext1,i),(ext2,j),(ext3,k)) -> code(ext1,ext2,ext3,i,j,k)
 
         /// Reports that operand arrays have incompatible dimensions.
         static member sizeMismatchError(v1:base3,v2:base3) =

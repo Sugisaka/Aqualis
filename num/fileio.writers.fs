@@ -464,4 +464,31 @@ namespace Aqualis
         /// Writes the supplied scalar value as binary data.
         member this.b (v:complex0) = this.WriteBin v.Expr
 
+        /// Writes a matrix payload in first-index-fastest order, real part before imaginary part.
+        member internal this.WriteComplexMatrix (values:complex2) =
+            match ctx.language, values.etype, values.Expr with
+            | Fortran, Zt, Var2(_,name) ->
+                Aqualis.merge ctx values.Context |> ignore
+                // Unformatted stream I/O transfers the entire array in the same order
+                // as the scalar loop. Empty or unallocated arrays have no payload.
+                ctx.br.if1 (And [values.size1 .> 0; values.size2 .> 0]) <| fun () ->
+                    writein("write("+fp+") "+name)
+            | C99, Zt, Var2(_,name) ->
+                Aqualis.merge ctx values.Context |> ignore
+                // C99 double complex stores two consecutive doubles (real, imaginary).
+                // The flat array uses i + j*size1, matching the Fortran stream.
+                let rows = values.size1.Expr.eval ctx
+                let cols = values.size2.Expr.eval ctx
+                let count = "(size_t)" + rows + " * (size_t)" + cols
+                let write = "fwrite(" + name + ", sizeof(*" + name + "), " + count + ", " + fp + ")"
+                CArraySafety.guard ctx
+                    (rows + " > 0 && " + cols + " > 0 && " + write + " != " + count)
+                    "failed to write complex matrix"
+            | _ ->
+                // Views and computed expressions do not have contiguous named storage.
+                ctx.iter.num values.size2 <| fun j ->
+                    ctx.iter.num values.size1 <| fun i ->
+                        this.b values[i,j].re
+                        this.b values[i,j].im
+
     ///<summary>ファイル入出力</summary>
