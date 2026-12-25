@@ -909,7 +909,7 @@ expect_generated_failure 'C99 non-finite spline y' "$output_root/spline-c-non-fi
 expect_generated_failure 'C99 non-finite complex spline y' "$output_root/spline-c-complex-non-finite-y" \
   'Aqualis: Spline y values must be finite.' bash proc_smoke_C.sh
 
-for case_name in success double-allocate unallocated-access double-free invalid-size overflow out-of-bounds malloc-failure release-negative release-overflow release-malloc-failure; do
+for case_name in success structures double-allocate unallocated-access double-free invalid-size overflow out-of-bounds malloc-failure release-negative release-overflow release-malloc-failure; do
   case_directory="$output_root/c-array-$case_name"
   if [[ "$case_name" == 'malloc-failure' || "$case_name" == 'release-malloc-failure' ]]; then
     gcc -std=c99 -O0 "$case_directory/smoke.c" "$case_directory/malloc-fail.c" \
@@ -920,6 +920,7 @@ for case_name in success double-allocate unallocated-access double-free invalid-
 done
 
 run_and_verify 'C99 checked arrays' "$output_root/c-array-success" '42' ./smoke.exe
+run_and_verify 'C99 structure arrays' "$output_root/c-array-structures" '64' env MALLOC_PERTURB_=165 ./smoke.exe
 
 expect_c_array_failure() {
   local case_name="$1"

@@ -698,6 +698,25 @@ namespace Aqualis
                 |_ -> ""
             |_ -> ""
             
+        // C99 permits initializers on objects, but not inside a structure definition.
+        member private this.cDeclaration(typ,vtp,name,param,fmt:numericFormatController,isMember) =
+            let suffix pointer =
+                if isMember then ";"
+                elif param <> "" then " = " + param + ";"
+                elif pointer then " = NULL;"
+                else ";"
+            let st = this.Stype typ
+            match vtp with
+            | A0 when st = "char*" -> "char *" + name + suffix true
+            | A0 -> st + " " + name + suffix false
+            | A1 0 | A2(0,0) | A3(0,0,0) -> st + " *" + name + suffix true
+            | A1 n -> st + " " + name + "[" + fmt.ItoS n + "]" + suffix false
+            | A2(m,n) -> st + " " + name + "[" + fmt.ItoS (m*n) + "]" + suffix false
+            | A3(l,m,n) -> st + " " + name + "[" + fmt.ItoS (l*m*n) + "]" + suffix false
+
+        member internal this.declareCMember(typ,vtp,name,fmt) =
+            this.cDeclaration(typ,vtp,name,"",fmt,true)
+
         ///<summary>変数宣言のコード</summary>
         member this.declare (typ:Etype,vtp:VarType,name:string,param:string,fmt:numericFormatController) =
             match lang with
@@ -712,15 +731,7 @@ namespace Aqualis
                 |A2(size1,size2)       -> this.Stype typ + " :: " + name + "(1:" + fmt.ItoS size1 + ",1:" + fmt.ItoS size2 + ")" + if param<>"" then " = " + param else ""
                 |A3(size1,size2,size3) -> this.Stype typ + " :: " + name + "(1:" + fmt.ItoS size1 + ",1:" + fmt.ItoS size2 + ",1:" + fmt.ItoS size3 + ")" + if param<>"" then " = " + param else ""
             |C99 ->
-                match vtp, this.Stype typ with 
-                |A0,"char*"               -> "char *" + name + (if param<>"" then " = " + param else " = NULL") + ";"
-                |A0,st                    -> st + " " + name + (if param<>"" then " = " + param else "") + ";"
-                |A1 0,st                  -> st + " *" + name + (if param<>"" then " = " + param else " = NULL") + ";"
-                |A2(0,0),st               -> st + " *" + name + (if param<>"" then " = " + param else " = NULL") + ";"
-                |A3(0,0,0),st             -> st + " *" + name + (if param<>"" then " = " + param else " = NULL") + ";"
-                |A1 size1,st              -> st + " " + name + "[" + fmt.ItoS size1 + "]" + (if param<>"" then " = " + param else "") + ";"
-                |A2(size1,size2),st       -> st + " " + name + "[" + fmt.ItoS (size1*size2) + "]" + (if param<>"" then " = " + param else "") + ";"
-                |A3(size1,size2,size3),st -> st + " " + name + "[" + fmt.ItoS (size1*size2*size3) + "]" + (if param<>"" then " = " + param else "") + ";"
+                this.cDeclaration(typ,vtp,name,param,fmt,false)
             |LaTeX ->
                 match vtp with 
                 |A0                    -> "\\item " + this.Stype typ + " $" + name + "$" + if param<>"" then "=" + param else ""

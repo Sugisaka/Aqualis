@@ -236,9 +236,7 @@ namespace Aqualis
                                 ("array " + name + " element count overflows size_t")
                             CArraySafety.guard c (length1 + " > 0 && " + length2 + " > 0 && (size_t)" + length1 + " * (size_t)" + length2 + " > SIZE_MAX / sizeof(" + elementType + ")")
                                 ("array " + name + " allocation size overflows size_t")
-                            writein(name+" = "+"("+elementType+" *)"+"malloc("+"sizeof("+elementType+") * (size_t)"+length1+" * (size_t)"+length2+");\n")
-                            CArraySafety.guard c (length1 + " > 0 && " + length2 + " > 0 && " + name + " == NULL")
-                                ("memory allocation failed for array " + name)
+                            CArraySafety.allocate c typ name [length1; length2]
                         |_ ->
                             writein("(Error:055-001 「"+name+"」は可変長2次元配列ではありません")
                     |LaTeX ->

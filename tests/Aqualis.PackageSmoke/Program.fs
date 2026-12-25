@@ -5,7 +5,7 @@ open Aqualis.FigurePath
 
 [<EntryPoint>]
 let main _ =
-    let expectedVersion = "188.1.6"
+    let expectedVersion = "188.1.7"
     let outputDirectory =
         Path.Combine(Path.GetTempPath(), "aqualis-package-smoke-" + Guid.NewGuid().ToString("N"))
 

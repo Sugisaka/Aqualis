@@ -33,7 +33,7 @@ module Aqualis_str =
                     writer.indent.inc()
                     for i in 0..s.memlist.Length-1 do
                         let typ,vtp,name = s.memlist.[s.memlist.Length-1-i]
-                        writer.codewritein(ctx.cvar.declare(typ,vtp,name,"",ctx.numFormat)+"\n")
+                        writer.codewritein(ctx.cvar.declareCMember(typ,vtp,name,ctx.numFormat)+"\n")
                     writer.indent.dec()
                     writer.codewritein("} "+s.sname+";\n")
             |LaTeX ->

@@ -3,7 +3,7 @@
 Run `python3 scripts/verify-package-version.py` from the repository root to
 check version references in the installation instructions, samples, and package tests.
 
-Place `Aqualis.188.1.6.nupkg` in the repository's `artifacts` directory. From the repository root, run:
+Place `Aqualis.188.1.7.nupkg` in the repository's `artifacts` directory. From the repository root, run:
 
 ```powershell
 dotnet restore tests/Aqualis.PackageSmoke/Aqualis.PackageSmoke.fsproj --configfile tests/Aqualis.PackageSmoke/NuGet.Config

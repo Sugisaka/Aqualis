@@ -40,6 +40,22 @@ namespace Aqualis
                 "if (" + condition + ") { fprintf(stderr, \"Aqualis runtime error: "
                 + escapeCString message + "\\n\"); exit(EXIT_FAILURE); }\n")
 
+        /// Allocate after the rank-specific overflow checks. Structure members may
+        /// themselves be dynamic arrays, whose first allocation checks for NULL.
+        let allocate (context:Aqualis) typ name lengths =
+            let elementType = (typ:Etype).tostring C99
+            let count = lengths |> List.map (fun length -> "(size_t)" + length) |> String.concat " * "
+            let nonempty = lengths |> List.map (fun length -> length + " > 0") |> String.concat " && "
+            context.codewritein($"{name} = ({elementType} *)malloc(sizeof({elementType}) * {count});\n")
+            guard context (nonempty + " && " + name + " == NULL") ("memory allocation failed for array " + name)
+            match typ with
+            | Structure _ ->
+                // A C99 aggregate initializer also initializes nested pointers to null.
+                context.codewritein($"for (size_t aqualis_i = 0; aqualis_i < {count}; ++aqualis_i) {{\n")
+                context.codewritein($"  {name}[aqualis_i] = ({elementType}){{0}};\n")
+                context.codewritein("}\n")
+            | _ -> ()
+
     /// Shared dimension and value checks for numeric arrays.
     [<RequireQualifiedAccess>]
     module internal NumericArrayValidation =
@@ -227,8 +243,7 @@ namespace Aqualis
                                 ("array " + name + if c.Debug.debugMode then " size must be positive" else " size must be nonnegative")
                             CArraySafety.guard c ("(size_t)" + length + " > SIZE_MAX / sizeof(" + elementType + ")")
                                 ("array " + name + " allocation size overflows size_t")
-                            writein(name+" = "+"("+elementType+" *)"+"malloc("+"sizeof("+elementType+") * (size_t)"+length+");\n")
-                            CArraySafety.guard c (length + " > 0 && " + name + " == NULL") ("memory allocation failed for array " + name)
+                            CArraySafety.allocate c typ name [length]
                         |_ ->
                             writein("(Error:055-001 「"+name+"」は可変長1次元配列ではありません")
                     |LaTeX ->

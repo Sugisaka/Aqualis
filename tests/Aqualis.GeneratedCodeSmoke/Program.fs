@@ -300,7 +300,37 @@ module Program =
             if debugMode then context.Setting.DebugMode ON
             code context
 
+    type private FieldSample(name, context:Aqualis) =
+        inherit structureValue("field_sample", name, context)
+        member _.Count = context.str.i0("field_sample", name, "count")
+        member _.Data = context.str.z2("field_sample", name, "data")
+
     let private generateCArrayCases outputRoot =
+        generateCArrayCase outputRoot "structures" true <| fun context ->
+            let descriptor = { StructureName = "field_sample"; Wrap = fun (name,ctx) -> FieldSample(name,ctx) }
+            let line = structureArray1<FieldSample>(descriptor,"line",0,context)
+            let plane = structureArray2<FieldSample>(descriptor,"plane",0,0,context)
+            let cube = structureArray3<FieldSample>(descriptor,"cube",0,0,0,context)
+            let result = context.var.i0 "result"
+            result <== 0
+            let check (sample:FieldSample) =
+                // A non-null member would fail the allocation guard on its first use.
+                let data = sample.Data
+                data.allocate(2,3)
+                data[1,2] <== 1
+                result <== result + sample.Count + data.size1
+                data.deallocate()
+            line.allocate 2
+            plane.allocate(2,3)
+            cube.allocate(2,3,4)
+            line.foreach <| fun i -> check line[i]
+            plane.foreach <| fun (i,j) -> check plane[i,j]
+            cube.foreach <| fun (i,j,k) -> check cube[i,j,k]
+            line.deallocate()
+            plane.deallocate()
+            cube.deallocate()
+            context.print.t result
+
         generateCArrayCase outputRoot "success" true <| fun context ->
             let vector = context.var.i1 "vector"
             let matrix = context.var.i2 "matrix"
