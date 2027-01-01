@@ -153,7 +153,18 @@ type Character(context:HtmlGenerationContext,scriptDataDir:string,name:string) =
     /// Converts expression text into subtitle and spoken text for a narration entry.
     member this.script(text:exprString) =
         let subtitle = text.data |> List.fold (fun acc a -> match a with |RStr x -> acc+x |RNvr (x,_) -> acc+"\\("+x.evalH context.BodyContext+"\\)") ""
-        let script = text.data |> List.fold (fun acc a -> match a with |RStr x -> acc+x |RNvr (x,_) -> acc+x.evalT()) ""
+        let appendSpeech (acc:string) part =
+            match part with
+            | RStr x -> acc + x
+            | RNvr (x,_) ->
+                let spoken = x.evalT()
+                // 「ベクトル」などが直前の説明と記号の読みで重なる場合は一度だけ読む。
+                match ["ベクトル"; "線分"; "大文字"] |> List.tryFind (fun label ->
+                    acc.EndsWith(label, System.StringComparison.Ordinal) &&
+                    spoken.StartsWith(label, System.StringComparison.Ordinal)) with
+                | Some label -> acc + spoken.Substring(label.Length)
+                | None -> acc + spoken
+        let script = List.fold appendSpeech "" text.data
         this.script(subtitle,script)
     /// Converts expression text into subtitle and spoken text for a narration entry.
     member this.script(text:string) = this.script (exprString text)

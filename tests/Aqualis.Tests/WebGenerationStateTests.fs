@@ -22,6 +22,30 @@ type private FailingScriptCharacter(context:HtmlGenerationContext, directory:str
     override _.scriptColor = "#000000"
 
 module WebGenerationStateTests =
+    [<Fact>]
+    let ``Character keeps math markup in subtitles and saves spoken expressions`` () =
+        use output = new TemporaryDirectory()
+        use context = new HtmlGenerationContext(output.Path, "speech")
+        let character = TestCharacter(context, output.Path, "voice")
+        let real e = double0(e, context.BodyContext)
+        let v = real (Var(Dt, @"\vec{v}_1", NaN))
+        let fraction = real (Div(Dt, Var(Dt, @"\pi", NaN), Int 2))
+        let text = "ベクトル" ++ v ++ "、位相は" ++ fraction
+        let audio, _, _ = character.script(text)
+        Assert.Contains(@"\(\vec{v}_1\)", audio.Subtitle)
+        Assert.Contains(@"\frac", audio.Subtitle)
+        Assert.Equal("ベクトルブイ下付き1、位相は2分のパイ", audio.Script)
+        character.saveScriptData()
+        Assert.Equal(audio.Script, File.ReadAllText(character.scriptFile 0).Trim())
+
+    [<Fact>]
+    let ``Speech distinguishes case, negative powers and function arguments`` () =
+        let symbol name = Var(Dt, name, NaN)
+        Assert.Equal("大文字ダブリューのマイナス2乗", Pow(Dt, symbol "W", Inv(Dt, Int 2)).evalT())
+        Assert.Equal("大文字エフかっこオメガかっこ閉じ", (symbol @"F\left(\omega\right)").evalT())
+        Assert.Equal("エフかっこティー下付きエヌかっこ閉じ", (symbol "f(t_n)").evalT())
+        Assert.Equal("0.5マイクロメートル", Mul(Dt, Dbl 0.5, symbol @"\mu\mathrm{m}").evalT())
+
     [<Theory>]
     [<InlineData(null)>]
     [<InlineData("")>]
